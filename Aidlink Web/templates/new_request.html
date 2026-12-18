@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% block title %}Submit a request{% endblock %}
+{% block page_heading %}Submit a request{% endblock %}
+{% block content %}
+<section class="panel form-panel"><span class="eyebrow">ASK YOUR COMMUNITY</span><h2>What support do you need?</h2><p>Share the details so the community can understand how to help.</p>
+<form method="post" class="request-form"><label>Your name<input name="full_name" maxlength="100" required value="{{ request.form.get('full_name','') }}"></label><label>Help category<select name="category" required><option value="">Choose a category</option>{% for c in ['Food','Money','Clothes'] %}<option value="{{ c }}" {% if request.form.get('category') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label><label>Location<input name="location" maxlength="120" required value="{{ request.form.get('location','') }}" placeholder="Your town or area"></label><label>Describe what you need<textarea name="description" minlength="10" maxlength="2000" rows="5" required>{{ request.form.get('description','') }}</textarea></label><button class="button button-primary">Submit request</button></form></section>
+{% endblock %}
