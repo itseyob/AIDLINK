@@ -1,0 +1,19 @@
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+
+# Python generated files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Local application data and exports
+*.db
+*.sqlite
+*.sqlite3
+aidlink_requests.csv
+
+# Virtual environments
+.venv/
+venv/

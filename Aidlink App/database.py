@@ -44,7 +44,19 @@ def init_db():
 
 
 def add_request(full_name, category, location, description):
-    """Insert a new request and return its new id."""
+    """Insert a validated request and return its new id."""
+    full_name = str(full_name).strip()
+    category = str(category).strip()
+    location = str(location).strip()
+    description = str(description).strip()
+    if not full_name or len(full_name) > 100:
+        raise ValueError("Name is required and must be 100 characters or fewer.")
+    if category not in ("Food", "Money", "Clothes"):
+        raise ValueError("Choose Food, Money, or Clothes.")
+    if not location or len(location) > 120:
+        raise ValueError("Location is required and must be 120 characters or fewer.")
+    if len(description) < 10 or len(description) > 2000:
+        raise ValueError("Description must be between 10 and 2,000 characters.")
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -84,6 +96,8 @@ def get_request(req_id):
 
 def update_status(req_id, status):
     """Change a request's status ('Open' or 'Completed')."""
+    if status not in ("Open", "Completed"):
+        raise ValueError("Status must be 'Open' or 'Completed'.")
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("UPDATE requests SET status = ? WHERE id = ?", (status, req_id))

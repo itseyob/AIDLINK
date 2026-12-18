@@ -53,6 +53,7 @@ class AidLinkApp:
 
         self.current_screen = None
         self.selected_request_id = None
+        self._analysis_running = False
 
         self._build_layout()
         self.show_dashboard()
@@ -332,10 +333,18 @@ class AidLinkApp:
             errors.append("• Category is required")
         if not location:
             errors.append("• Location is required")
+        if category and category not in ("Food", "Money", "Clothes"):
+            errors.append("• Please choose a valid assistance category")
+        if len(name) > 100:
+            errors.append("• Full name must be 100 characters or fewer")
+        if len(location) > 120:
+            errors.append("• Location must be 120 characters or fewer")
         if not description:
             errors.append("• Description is required")
         elif len(description) < 10:
             errors.append("• Description must be at least 10 characters")
+        elif len(description) > 2000:
+            errors.append("• Description must be 2,000 characters or fewer")
 
         if errors:
             messagebox.showwarning("Incomplete Form", "\n".join(errors))
@@ -517,6 +526,7 @@ class AidLinkApp:
                 continue
             if search and search not in (
                 r["full_name"].lower() + " " + r["location"].lower() +
+                " " + r["category"].lower() + " " + r["status"].lower() +
                 " " + r["description"].lower()
             ):
                 continue
@@ -710,102 +720,106 @@ class AidLinkApp:
         if analysis.get("_demo"):
             self.ai_text.insert(
                 "end",
-                "\n⚠ DEMO MODE — no API key was found.\n"
-                "Set GROQ_API_KEY in your environment to use the real AI.\n",
+                "\n⚠ DEMO FALLBACK — the AI service did not return a live result.\n"
+                "Check your GROQ_API_KEY, internet connection, model access, and try again.\n",
                 "demo"
             )
 
         self.ai_text.config(state="disabled")
 
 
-def _run_ai_analysis(self):
-    """Run AI analysis in the background without freezing Tkinter."""
-
-    sel = self.ai_combo.get().strip()
-
-    if not sel:
-        messagebox.showinfo("No request", "Please submit a request first.")
-        return
-
-    try:
-        req_id = int(sel.split("—")[0].strip().replace("#", ""))
-    except ValueError:
-        messagebox.showerror("Error", "Could not read request id.")
-        return
-
-    req = db.get_request(req_id)
-
-    if not req:
-        messagebox.showerror("Not found", "Request no longer exists.")
-        return
-
-    # Show loading status
-    self._write_ai_text(
-        "⏳ AidLink AI is analyzing your request...\n"
-        "Please wait. You can still use the application."
-    )
-
-    self.btn_analyze.config(
-        state="disabled",
-        text="⏳ Analyzing..."
-    )
-
-    # This function runs after the background task finishes.
-    def finish_analysis(analysis=None, error=None):
-
-        self.btn_analyze.config(
-            state="normal",
-            text="🤖 Analyze with AI"
-        )
-
-        if error:
-            self._write_ai_text(
-                "❌ Analysis failed.\n\n"
-                f"Error: {error}"
-            )
+    def _run_ai_analysis(self):
+        """Run AI analysis in the background without freezing Tkinter."""
+    
+        sel = self.ai_combo.get().strip()
+    
+        if not sel:
+            messagebox.showinfo("No request", "Please submit a request first.")
             return
-
+    
         try:
-            db.save_ai_analysis(
-                req_id,
-                analysis["summary"],
-                analysis["category"],
-                analysis["missing_info"],
-                analysis["donors"],
-                analysis["next_steps"]
+            req_id = int(sel.split("—")[0].strip().replace("#", ""))
+        except ValueError:
+            messagebox.showerror("Error", "Could not read request id.")
+            return
+    
+        req = db.get_request(req_id)
+    
+        if not req:
+            messagebox.showerror("Not found", "Request no longer exists.")
+            return
+    
+        # Show loading status
+        self._write_ai_text(
+            "⏳ AidLink AI is analyzing your request...\n"
+            "Please wait. You can still use the application."
+        )
+    
+        if self._analysis_running:
+            return
+        self._analysis_running = True
+        self.btn_analyze.config(
+            state="disabled",
+            text="⏳ Analyzing..."
+        )
+    
+        # This function runs after the background task finishes.
+        def finish_analysis(analysis=None, error=None):
+    
+            self.btn_analyze.config(
+                state="normal",
+                text="🤖 Analyze with AI"
             )
-
-            self._write_ai_structured(req_id, req, analysis)
-
-        except Exception as e:
-            self._write_ai_text(
-                f"❌ Could not save or display the analysis:\n{e}"
-            )
-
-    # This function runs on a separate thread.
-    def background_task():
-
-        try:
-            analysis = ai.analyze_request(
-                req["full_name"],
-                req["category"],
-                req["location"],
-                req["description"]
-            )
-
-            self.root.after(
-                0,
-                lambda: finish_analysis(analysis=analysis)
-            )
-
-        except Exception as e:
-            self.root.after(
-                0,
-                lambda err=str(e): finish_analysis(error=err)
-            )
-
-    # Start the background task
-    threading.Thread(
-        target=background_task,
-        daemon=True
-    ).start()
+    
+            if error:
+                self._write_ai_text(
+                    "❌ Analysis failed.\n\n"
+                    f"Error: {error}"
+                )
+                return
+    
+            try:
+                db.save_ai_analysis(
+                    req_id,
+                    analysis["summary"],
+                    analysis["category"],
+                    analysis["missing_info"],
+                    analysis["donors"],
+                    analysis["next_steps"]
+                )
+    
+                self._write_ai_structured(req_id, req, analysis)
+    
+            except Exception as e:
+                self._write_ai_text(
+                    f"❌ Could not save or display the analysis:\n{e}"
+                )
+    
+        # This function runs on a separate thread.
+        def background_task():
+    
+            try:
+                analysis = ai.analyze_request(
+                    req["full_name"],
+                    req["category"],
+                    req["location"],
+                    req["description"]
+                )
+    
+                self.root.after(
+                    0,
+                    lambda: finish_analysis(analysis=analysis)
+                )
+    
+            except Exception as e:
+                self.root.after(
+                    0,
+                    lambda err=str(e): finish_analysis(error=err)
+                )
+    
+        # Start the background task
+        threading.Thread(
+            target=background_task,
+            daemon=True
+        ).start()
+    

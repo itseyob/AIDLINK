@@ -162,6 +162,7 @@ def analyze_request(full_name, category, location, description):
                 },
             ],
             temperature=0.3,
+            response_format={"type": "json_object"},
         )
 
         raw = response.choices[0].message.content
@@ -171,13 +172,24 @@ def analyze_request(full_name, category, location, description):
 
         raw = _strip_markdown_fences(raw)
         data = json.loads(raw)
+        if not isinstance(data, dict):
+            raise ValueError("The AI response was not a JSON object.")
+
+        required = ("summary", "category", "missing_info", "donors", "next_steps")
+        if any(not isinstance(data.get(key), str) or not data[key].strip()
+               for key in required):
+            raise ValueError("The AI response was missing one or more required fields.")
+
+        result_category = data["category"].strip()
+        if result_category not in ("Food", "Money", "Clothes"):
+            result_category = category
 
         return {
-            "summary": data.get("summary", ""),
-            "category": data.get("category", category),
-            "missing_info": data.get("missing_info", ""),
-            "donors": data.get("donors", ""),
-            "next_steps": data.get("next_steps", ""),
+            "summary": data["summary"].strip(),
+            "category": result_category,
+            "missing_info": data["missing_info"].strip(),
+            "donors": data["donors"].strip(),
+            "next_steps": data["next_steps"].strip(),
             "_demo": False,
         }
 
