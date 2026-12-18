@@ -54,7 +54,7 @@ def init_db():
           category TEXT NOT NULL, location TEXT NOT NULL, description TEXT NOT NULL,
           status TEXT NOT NULL DEFAULT 'Open', date_submitted TEXT NOT NULL,
           ai_summary TEXT, ai_category TEXT, ai_missing_info TEXT,
-          ai_donors TEXT, ai_next_steps TEXT, user_id INTEGER REFERENCES users(id)
+          ai_donors TEXT, ai_next_steps TEXT, ai_urgency TEXT, ai_match_terms TEXT, user_id INTEGER REFERENCES users(id)
         );
         CREATE TABLE IF NOT EXISTS help_offers (
           id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -69,8 +69,13 @@ def init_db():
         );
         """)
         # Safe additive migration for databases created by earlier AidLink versions.
-        if "user_id" not in columns(conn, "requests"):
+        request_columns = columns(conn, "requests")
+        if "user_id" not in request_columns:
             conn.execute("ALTER TABLE requests ADD COLUMN user_id INTEGER REFERENCES users(id)")
+        if "ai_urgency" not in request_columns:
+            conn.execute("ALTER TABLE requests ADD COLUMN ai_urgency TEXT")
+        if "ai_match_terms" not in request_columns:
+            conn.execute("ALTER TABLE requests ADD COLUMN ai_match_terms TEXT")
         admin_email = os.getenv("ADMIN_EMAIL", "").strip().lower()
         admin_password = os.getenv("ADMIN_PASSWORD", "")
         if admin_email and admin_password and len(admin_password) >= 12:
@@ -592,9 +597,10 @@ def analyze_request(request_id):
     result = analyze_with_ai(item)
     with get_db() as conn:
         conn.execute(
-            "UPDATE requests SET ai_summary=?,ai_category=?,ai_missing_info=?,ai_donors=?,ai_next_steps=? WHERE id=?",
+            "UPDATE requests SET ai_summary=?,ai_category=?,ai_missing_info=?,ai_donors=?,ai_next_steps=?,ai_urgency=?,ai_match_terms=? WHERE id=?",
             (result["summary"], result["category"], result["missing_info"],
-             result["suggested_donors"], result["next_steps"], request_id)
+             result["suggested_donors"], result["next_steps"], result["urgency"],
+             result["match_terms"], request_id)
         )
     if result["_demo"]:
         flash("Demo guidance generated. Configure GROQ_API_KEY for live AI analysis.", "info")
