@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_heading %}Community overview{% endblock %}
+{% block content %}
+<section class="welcome"><div><span class="eyebrow">WELCOME TO AIDLINK</span><h2>Help starts with connection.</h2><p>Bring people who need support together with people and organizations ready to help.</p><a class="button button-primary" href="{{ url_for('new_request') }}">Submit a request</a></div><div class="welcome-art">♡</div></section>
+<div class="stats-grid">
+<div class="stat-card"><span>Total requests</span><strong>{{ stats.total }}</strong></div>
+<div class="stat-card"><span>Open requests</span><strong>{{ stats.open }}</strong></div>
+<div class="stat-card"><span>Completed</span><strong>{{ stats.completed }}</strong></div>
+</div>
+<section class="panel"><div class="section-head"><div><span class="eyebrow">LATEST ACTIVITY</span><h2>Recent requests</h2></div><a href="{{ url_for('requests_page') }}">View all →</a></div>
+{% if recent %}<div class="request-list">{% for item in recent %}<a class="request-row" href="{{ url_for('request_detail', request_id=item.id) }}"><div class="request-icon">{{ '🍞' if item.category == 'Food' else ('♥' if item.category == 'Money' else '♧') }}</div><div class="request-info"><strong>{{ item.category }} assistance</strong><span>{{ item.location }} · {{ item.date_submitted }}</span></div><span class="status status-{{ item.status|lower }}">{{ item.status }}</span></a>{% endfor %}</div>{% else %}<div class="empty-state"><h3>No requests yet</h3><p>Be the first to submit a request for support.</p><a href="{{ url_for('new_request') }}">Create a request →</a></div>{% endif %}
+</section>
+{% endblock %}
