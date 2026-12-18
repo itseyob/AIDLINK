@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}AidLink{% endblock %} | Community Support</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">A</span><span>Aid<span>Link</span><small>COMMUNITY SUPPORT</small></span></a>
+      <div class="nav-label">WORKSPACE</div>
+      <nav>
+        <a class="{% if request.endpoint == 'dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><span>⌂</span> Dashboard</a>
+        <a class="{% if request.endpoint == 'new_request' %}active{% endif %}" href="{{ url_for('new_request') }}"><span>＋</span> Submit a request</a>
+        <a class="{% if request.endpoint in ['requests_page', 'request_detail'] %}active{% endif %}" href="{{ url_for('requests_page') }}"><span>▤</span> All requests</a>
+      </nav>
+      <div class="sidebar-bottom"><div class="help-icon">♡</div><strong>Small acts matter.</strong><p>Every request is a chance for a community to come together.</p></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div><span class="eyebrow">AIDLINK PLATFORM</span><h1>{% block page_heading %}Community overview{% endblock %}</h1></div><a class="button button-primary top-action" href="{{ url_for('new_request') }}">＋ <span>New request</span></a></header>
+      <section class="page-content">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}{% for category, message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}{% endif %}
+        {% endwith %}
+        {% block content %}{% endblock %}
+      </section>
+      <footer>© {{ current_year }} AidLink <span>Connecting people who need help with people who can help.</span></footer>
+    </main>
+  </div>
+</body>
+</html>
