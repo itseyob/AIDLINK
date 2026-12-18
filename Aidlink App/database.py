@@ -39,6 +39,18 @@ def init_db():
             ai_next_steps TEXT
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS donors (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            organization TEXT,
+            location TEXT,
+            categories TEXT NOT NULL,
+            about TEXT,
+            contact TEXT,
+            date_added TEXT NOT NULL
+        )
+    """)
     conn.commit()
     conn.close()
 
@@ -152,3 +164,57 @@ def get_dashboard_stats():
 
     conn.close()
     return stats
+
+def add_donor(name, organization, location, categories, about="", contact=""):
+    """Create a donor profile after validating its public information."""
+    name = str(name).strip()
+    organization = str(organization).strip()
+    location = str(location).strip()
+    categories = str(categories).strip()
+    about = str(about).strip()
+    contact = str(contact).strip()
+    if not name or len(name) > 100:
+        raise ValueError("Donor name is required and must be 100 characters or fewer.")
+    allowed = {"Food", "Money", "Clothes"}
+    selected = {item.strip() for item in categories.split(",") if item.strip()}
+    if not selected or not selected.issubset(allowed):
+        raise ValueError("Choose at least one valid support category.")
+    if len(organization) > 140 or len(location) > 120 or len(contact) > 180:
+        raise ValueError("One of the donor profile fields is too long.")
+    if len(about) > 1200:
+        raise ValueError("About text must be 1,200 characters or fewer.")
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        """INSERT INTO donors
+           (name, organization, location, categories, about, contact, date_added)
+           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+        (name, organization, location, ", ".join(sorted(selected)), about, contact,
+         datetime.now().strftime("%Y-%m-%d %H:%M"))
+    )
+    conn.commit()
+    donor_id = cur.lastrowid
+    conn.close()
+    return donor_id
+
+
+def get_all_donors():
+    """Return donor profiles, newest first."""
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM donors ORDER BY id DESC")
+    rows = [dict(row) for row in cur.fetchall()]
+    conn.close()
+    return rows
+
+
+def get_donor(donor_id):
+    """Return a donor profile by its id."""
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM donors WHERE id = ?", (donor_id,))
+    row = cur.fetchone()
+    conn.close()
+    return dict(row) if row else None
