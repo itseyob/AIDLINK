@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#153f32">
+<meta name="description" content="AidLink connects people who need support with people ready to help.">
+<title>{% block title %}AidLink{% endblock %} | Community support</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+</head><body>
+<div class="app-shell">
+<aside class="sidebar">
+<a class="brand" href="{{ url_for('home') }}"><span class="brand-mark">A</span><span>Aid<span>Link</span><small>COMMUNITY SUPPORT</small></span></a>
+<div class="nav-label">NAVIGATION</div><nav aria-label="Main navigation">
+<a class="{% if request.endpoint=='home' %}active{% endif %}" href="{{ url_for('home') }}"><span>⌂</span> Home</a>
+{% if user %}<a class="{% if request.endpoint=='dashboard' %}active{% endif %}" href="{{ url_for('dashboard') }}"><span>▦</span> Dashboard</a>{% endif %}
+<a class="{% if request.endpoint in ['requests_page','request_detail'] %}active{% endif %}" href="{{ url_for('requests_page') }}"><span>♡</span> Find requests</a>
+<a class="{% if request.endpoint in ['donors','donor_detail'] %}active{% endif %}" href="{{ url_for('donors') }}"><span>♧</span> Our donors</a>
+{% if user and user.role in ['donor','admin'] %}<a class="{% if request.endpoint=='matches' %}active{% endif %}" href="{{ url_for('matches') }}"><span>✧</span> Your matches</a><a href="{{ url_for('offers') }}"><span>↗</span> My offers</a>{% endif %}
+{% if user and user.role in ['requester','admin'] %}<a href="{{ url_for('new_request') }}"><span>＋</span> Ask for help</a>{% endif %}
+{% if user and user.role=='admin' %}<a class="{% if request.endpoint=='admin' %}active{% endif %}" href="{{ url_for('admin') }}"><span>⚙</span> Administration</a>{% endif %}
+</nav>
+<div class="sidebar-bottom"><div class="help-icon">♡</div><strong>Small acts. Real impact.</strong><p>Stronger communities start when we help one another.</p></div>
+</aside>
+<main class="main-area">
+<header class="topbar"><div><span class="eyebrow">AIDLINK COMMUNITY PLATFORM</span><h1>{% block page_heading %}Community support{% endblock %}</h1></div>
+<div class="top-actions">{% if user %}<a class="profile-chip" href="{{ url_for('profile') }}"><span class="avatar">{{ user.name[:1]|upper }}</span><span>{{ user.name }}<small>{{ user.role|title }}</small></span></a><form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button button-quiet" type="submit">Sign out</button></form>{% else %}<a class="button button-quiet" href="{{ url_for('login') }}">Sign in</a><a class="button button-primary" href="{{ url_for('register') }}">Join AidLink</a>{% endif %}</div></header>
+<section class="page-content">{% with messages=get_flashed_messages(with_categories=true) %}{% if messages %}{% for category,message in messages %}<div class="flash flash-{{ category }}">{{ message }}</div>{% endfor %}{% endif %}{% endwith %}{% block content %}{% endblock %}</section>
+<footer>© {{ current_year }} AidLink <span>Connecting people who need help with people who can help.</span></footer>
+</main></div></body></html>
