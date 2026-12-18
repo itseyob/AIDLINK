@@ -1,0 +1,189 @@
+
+"""
+ai_service.py
+-------------
+Handles AI communication for AidLink using Groq.
+
+Uses the OpenAI Python SDK with Groq's compatible API.
+API key is read from GROQ_API_KEY.
+"""
+
+import os
+import json
+
+try:
+    from openai import OpenAI
+    _openai_installed = True
+except ImportError:
+    _openai_installed = False
+
+
+# Groq configuration
+MODEL = "openai/gpt-oss-20b"
+GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+
+
+def _client_or_none():
+    """Return a Groq client using the OpenAI SDK, or None."""
+    if not _openai_installed:
+        return None
+
+    key = os.getenv("GROQ_API_KEY", "").strip()
+
+    if not key:
+        return None
+
+    try:
+        return OpenAI(
+            api_key=key,
+            base_url=GROQ_BASE_URL,
+            timeout=30.0,
+        )
+    except Exception:
+        return None
+
+
+def is_demo_mode():
+    """True when the API cannot be configured."""
+    return _client_or_none() is None
+
+
+def _demo_analysis(description, category, error=None):
+    """Return placeholder analysis when AI is unavailable."""
+
+    missing = []
+
+    if len(description) < 40:
+        missing.append(
+            "More detail about the situation and number of people"
+        )
+
+    missing.append(
+        "Contact method so a donor can reach the requester"
+    )
+
+    missing.append(
+        "Specific quantity or amount needed"
+    )
+
+    donor_map = {
+        "Food": "local restaurants, hotels, food banks, organizations",
+        "Money": "individual donors, NGOs, community organizations",
+        "Clothes": "clothing stores, schools, community centers",
+    }
+
+    summary = (
+        f"The requester needs {category.lower()} assistance. "
+        f"Their description: \"{description[:120]}"
+        f"{'...' if len(description) > 120 else ''}\""
+    )
+
+    if error:
+        summary = f"[AI call failed: {error}] " + summary
+
+    return {
+        "summary": summary,
+        "category": category,
+        "missing_info": "; ".join(missing),
+        "donors": donor_map.get(
+            category,
+            "local community members and organizations"
+        ),
+        "next_steps": (
+            "1. Collect the missing information. "
+            "2. Contact the requester to clarify details. "
+            "3. Share the request with suitable donor groups. "
+            "4. Arrange a safe handover and update the status."
+        ),
+        "_demo": True,
+    }
+
+
+def _strip_markdown_fences(text):
+    """Remove Markdown code fences from AI responses."""
+
+    text = (text or "").strip()
+
+    if text.startswith("```"):
+        parts = text.split("\n", 1)
+        text = parts[1] if len(parts) > 1 else ""
+
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3]
+
+    return text.strip()
+
+
+def analyze_request(full_name, category, location, description):
+    """
+    Analyze an AidLink request using Groq.
+
+    Returns:
+      summary, category, missing_info, donors,
+      next_steps, _demo
+    """
+
+    client = _client_or_none()
+
+    if client is None:
+        return _demo_analysis(description, category)
+
+    system_prompt = (
+        "You are an assistant for AidLink, a community aid platform. "
+        "Help understand community assistance requests. "
+        "You MUST NOT approve requests or claim anyone is verified. "
+        "Return valid JSON only, using exactly these keys: "
+        "summary, category, missing_info, donors, next_steps. "
+        "The category must be Food, Money, or Clothes. "
+        "The summary must be two concise sentences. "
+        "Suggest suitable types of individual, organization, or hotel donors. "
+        "Give two or three practical next steps. "
+        "Never invent facts or make assumptions about the requester."
+    )
+
+    user_prompt = (
+        f"Requester: {full_name}\n"
+        f"Category chosen by user: {category}\n"
+        f"Location: {location}\n"
+        f"Description: {description}"
+    )
+
+    try:
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": system_prompt
+                },
+                {
+                    "role": "user",
+                    "content": user_prompt
+                },
+            ],
+            temperature=0.3,
+        )
+
+        raw = response.choices[0].message.content
+
+        if not raw:
+            raise ValueError("The AI returned an empty response.")
+
+        raw = _strip_markdown_fences(raw)
+        data = json.loads(raw)
+
+        return {
+            "summary": data.get("summary", ""),
+            "category": data.get("category", category),
+            "missing_info": data.get("missing_info", ""),
+            "donors": data.get("donors", ""),
+            "next_steps": data.get("next_steps", ""),
+            "_demo": False,
+        }
+
+    except Exception as e:
+        return _demo_analysis(
+            description,
+            category,
+            error=str(e)
+        )

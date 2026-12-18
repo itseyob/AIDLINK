@@ -1,0 +1,811 @@
+"""
+app.py
+------
+AidLink AI Desktop Application — the Tkinter GUI.
+
+Layout:
+  - Left sidebar (green) with navigation buttons.
+  - Main content area on the right that switches between screens:
+        Dashboard | Submit Request | All Requests | AI Assist
+  - Modern green-and-white design with card-style frames.
+
+Run with:  python app.py
+"""
+import threading
+import os
+import csv
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+import database as db
+import ai_service as ai
+
+# ---------- Color palette (green & white) ----------
+GREEN_DARK = "#1b5e20"
+GREEN_MAIN = "#2e7d32"
+GREEN_LIGHT = "#a5d6a7"
+GREEN_HOVER = "#1b4d1f"
+WHITE = "#ffffff"
+GREY_BG = "#f4f6f8"
+GREY_TEXT = "#5a5a5a"
+BORDER = "#d0d7de"
+
+FONT_TITLE = ("Segoe UI", 18, "bold")
+FONT_H2 = ("Segoe UI", 13, "bold")
+FONT_BODY = ("Segoe UI", 10)
+FONT_SMALL = ("Segoe UI", 9)
+
+SEARCH_PLACEHOLDER = "Search name, location, description..."
+
+
+# ============================================================
+#  MAIN APPLICATION CLASS
+# ============================================================
+class AidLinkApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("AidLink | AI Assistance")
+        self.root.state("zoomed")          # Windows: open maximized
+        self.root.minsize(1000, 650)
+        self.root.configure(bg=GREY_BG)
+
+        db.init_db()
+
+        self.current_screen = None
+        self.selected_request_id = None
+
+        self._build_layout()
+        self.show_dashboard()
+        self._bind_shortcuts()
+
+        # One-time demo-mode warning
+        if ai.is_demo_mode():
+         messagebox.showinfo(
+        "Demo Mode",
+        "No GROQ_API_KEY found in your environment.\n\n"
+        "The app will use demo AI responses.\n"
+        "Set the GROQ_API_KEY environment variable to enable real AI."
+     )
+
+    # ---------- Keyboard shortcuts ----------
+    def _bind_shortcuts(self):
+        """Bind Ctrl+N (new), Ctrl+R (refresh), Ctrl+Q (quit)."""
+        self.root.bind("<Control-n>", lambda e: self.show_submit())
+        self.root.bind("<Control-r>", lambda e: self._refresh_current())
+        self.root.bind("<Control-q>", lambda e: self.root.destroy())
+
+    def _refresh_current(self):
+        """Refresh whichever screen is currently open."""
+        if self.current_screen == "all":
+            self._load_requests_table()
+        elif self.current_screen == "dashboard":
+            self.show_dashboard()
+        elif self.current_screen == "ai":
+            self._refresh_ai_combo()
+
+    # ---------- Layout shell ----------
+    def _build_layout(self):
+        """Build the sidebar and main content frame."""
+        # Sidebar
+        self.sidebar = tk.Frame(self.root, bg=GREEN_DARK, width=220)
+        self.sidebar.pack(side="left", fill="y")
+        self.sidebar.pack_propagate(False)
+
+        tk.Label(
+            self.sidebar, text="🌿 AidLink",
+            bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 18, "bold")
+        ).pack(pady=(25, 5))
+
+        tk.Label(
+            self.sidebar, text="AI Community Assistance",
+            bg=GREEN_DARK, fg=GREEN_LIGHT, font=FONT_SMALL
+        ).pack(pady=(0, 25))
+
+        nav_items = [
+            ("📊  Dashboard", self.show_dashboard),
+            ("📝  Submit Request", self.show_submit),
+            ("📋  All Requests", self.show_all_requests),
+            ("🤖  AI Assist", self.show_ai_assist),
+            ("ℹ  About", self.show_about),
+        ]
+        for label, cmd in nav_items:
+            self._sidebar_button(label, cmd)
+
+        # Mode indicator at the bottom
+        mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
+        mode_color = "#ffb74d" if ai.is_demo_mode() else GREEN_LIGHT
+        tk.Label(
+            self.sidebar, text=mode,
+            bg=GREEN_DARK, fg=mode_color, font=("Segoe UI", 9, "bold")
+        ).pack(side="bottom", pady=15)
+
+        # Main content area
+        self.content = tk.Frame(self.root, bg=GREY_BG)
+        self.content.pack(side="right", fill="both", expand=True)
+
+    def _sidebar_button(self, label, cmd):
+        """Create a hover-aware sidebar button."""
+        btn = tk.Button(
+            self.sidebar, text=label, command=cmd,
+            bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 11),
+            relief="flat", anchor="w", padx=25, pady=12,
+            activebackground=GREEN_HOVER, activeforeground=WHITE,
+            cursor="hand2", borderwidth=0
+        )
+        btn.pack(fill="x", pady=2)
+        btn.bind("<Enter>", lambda e: btn.config(bg=GREEN_HOVER))
+        btn.bind("<Leave>", lambda e: btn.config(bg=GREEN_DARK))
+
+    # ---------- Screen switching ----------
+    def _clear_content(self):
+        """Destroy all widgets inside the content area."""
+        for w in self.content.winfo_children():
+            w.destroy()
+
+    def _set_screen(self, name):
+        self.current_screen = name
+
+    # ============================================================
+    #  DASHBOARD
+    # ============================================================
+    def show_dashboard(self):
+        """Dashboard with stat cards, bar chart, and recent requests."""
+        self._set_screen("dashboard")
+        self._clear_content()
+
+        header = tk.Frame(self.content, bg=GREY_BG)
+        header.pack(fill="x", padx=25, pady=(20, 10))
+        tk.Label(header, text="Dashboard", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(side="left")
+        tk.Label(header, text="Overview of all assistance requests",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(side="left", padx=15, pady=(8, 0))
+
+        stats = db.get_dashboard_stats()
+
+        cards_frame = tk.Frame(self.content, bg=GREY_BG)
+        cards_frame.pack(fill="x", padx=25, pady=15)
+
+        cards = [
+            ("Total Requests", stats["total"], GREEN_DARK),
+            ("Open", stats["open"], "#ef6c00"),
+            ("Completed", stats["completed"], GREEN_MAIN),
+            ("Food", stats["food"], "#388e3c"),
+            ("Money", stats["money"], "#1565c0"),
+            ("Clothes", stats["clothes"], "#6a1b9a"),
+        ]
+
+        for i, (title, value, color) in enumerate(cards):
+            row, col = divmod(i, 3)
+            card = tk.Frame(cards_frame, bg=WHITE, highlightthickness=1,
+                            highlightbackground=BORDER)
+            card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
+
+            tk.Frame(card, bg=color, height=5).pack(fill="x")
+            tk.Label(card, text=title, bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_SMALL).pack(anchor="w", padx=15, pady=(12, 0))
+            tk.Label(card, text=str(value), bg=WHITE, fg=color,
+                     font=("Segoe UI", 26, "bold")).pack(anchor="w", padx=15, pady=(0, 15))
+
+        for c in range(3):
+            cards_frame.columnconfigure(c, weight=1)
+
+        # Bar chart
+        tk.Label(self.content, text="Requests by Category", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(15, 5))
+
+        chart_card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                              highlightbackground=BORDER)
+        chart_card.pack(fill="x", padx=25, pady=(0, 15))
+
+        canvas = tk.Canvas(chart_card, bg=WHITE, height=160, highlightthickness=0)
+        canvas.pack(fill="x", padx=20, pady=15)
+
+        self._draw_bar_chart(canvas, {
+            "Food": stats["food"],
+            "Money": stats["money"],
+            "Clothes": stats["clothes"],
+        })
+
+        # Recent requests
+        tk.Label(self.content, text="Recent Requests", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(10, 5))
+
+        recent = db.get_all_requests()[:5]
+        if not recent:
+            tk.Label(self.content, text="No requests yet. Go to 'Submit Request'.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+            return
+
+        for r in recent:
+            self._mini_request_row(self.content, r)
+
+    def _draw_bar_chart(self, canvas, data):
+        """Draw a simple horizontal bar chart using Canvas."""
+        canvas.update_idletasks()
+        width = max(canvas.winfo_width(), 600)
+        max_val = max(data.values()) if data and max(data.values()) > 0 else 1
+
+        colors = {"Food": "#388e3c", "Money": "#1565c0", "Clothes": "#6a1b9a"}
+        y = 10
+        bar_h = 30
+        gap = 15
+
+        for label, value in data.items():
+            # Label
+            canvas.create_text(10, y + bar_h / 2, text=label, anchor="w",
+                               font=("Segoe UI", 10, "bold"), fill="#333")
+            # Bar
+            bar_w = int((value / max_val) * (width - 200))
+            canvas.create_rectangle(
+                100, y, 100 + bar_w, y + bar_h,
+                fill=colors.get(label, GREEN_MAIN), outline=""
+            )
+            # Value
+            canvas.create_text(105 + bar_w, y + bar_h / 2, text=str(value),
+                               anchor="w", font=("Segoe UI", 10, "bold"),
+                               fill=colors.get(label, GREEN_MAIN))
+            y += bar_h + gap
+
+    def _mini_request_row(self, parent, r):
+        """Small row used in the recent requests preview."""
+        row = tk.Frame(parent, bg=WHITE, highlightthickness=1,
+                       highlightbackground=BORDER)
+        row.pack(fill="x", padx=25, pady=3)
+        tk.Label(row, text=f"#{r['id']}", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_SMALL, width=5).pack(side="left", padx=8)
+        tk.Label(row, text=r["category"], bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 10, "bold"), width=10).pack(side="left")
+        tk.Label(row, text=r["full_name"], bg=WHITE, fg="#222",
+                 font=FONT_BODY, width=20, anchor="w").pack(side="left")
+        tk.Label(row, text=r["location"], bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_SMALL, width=20, anchor="w").pack(side="left")
+        status_color = GREEN_MAIN if r["status"] == "Open" else "#ef6c00"
+        tk.Label(row, text=r["status"], bg=WHITE, fg=status_color,
+                 font=("Segoe UI", 9, "bold")).pack(side="right", padx=10)
+
+    # ============================================================
+    #  SUBMIT REQUEST
+    # ============================================================
+    def show_submit(self):
+        """Form to submit a new assistance request."""
+        self._set_screen("submit")
+        self._clear_content()
+
+        tk.Label(self.content, text="Submit Assistance Request",
+                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 5))
+        tk.Label(self.content, text="Fill in the form below to request help.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+
+        form = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                        highlightbackground=BORDER)
+        form.pack(padx=25, pady=20, fill="x")
+
+        fields = tk.Frame(form, bg=WHITE)
+        fields.pack(fill="x", padx=25, pady=25)
+
+        tk.Label(fields, text="Full Name *", bg=WHITE, fg="#333",
+                 font=FONT_BODY).grid(row=0, column=0, sticky="w", pady=(0, 4))
+        self.ent_name = tk.Entry(fields, font=FONT_BODY, relief="solid",
+                                 bd=1, width=60)
+        self.ent_name.grid(row=1, column=0, sticky="we", pady=(0, 15), ipady=5)
+
+        tk.Label(fields, text="Assistance Category *", bg=WHITE, fg="#333",
+                 font=FONT_BODY).grid(row=2, column=0, sticky="w", pady=(0, 4))
+        self.cmb_category = ttk.Combobox(
+            fields, values=["Food", "Money", "Clothes"],
+            state="readonly", font=FONT_BODY, width=58
+        )
+        self.cmb_category.grid(row=3, column=0, sticky="we", pady=(0, 15), ipady=4)
+
+        tk.Label(fields, text="Location *", bg=WHITE, fg="#333",
+                 font=FONT_BODY).grid(row=4, column=0, sticky="w", pady=(0, 4))
+        self.ent_location = tk.Entry(fields, font=FONT_BODY, relief="solid",
+                                     bd=1, width=60)
+        self.ent_location.grid(row=5, column=0, sticky="we", pady=(0, 15), ipady=5)
+
+        tk.Label(fields, text="Description of the Problem *", bg=WHITE,
+                 fg="#333", font=FONT_BODY).grid(row=6, column=0, sticky="w", pady=(0, 4))
+        self.txt_desc = tk.Text(fields, height=6, width=60, font=FONT_BODY,
+                                relief="solid", bd=1)
+        self.txt_desc.grid(row=7, column=0, sticky="we", pady=(0, 15))
+
+        fields.columnconfigure(0, weight=1)
+
+        tk.Button(
+            form, text="  Submit Request  ", command=self._submit_request,
+            bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 11, "bold"),
+            relief="flat", padx=20, pady=10, cursor="hand2",
+            activebackground=GREEN_HOVER, activeforeground=WHITE, borderwidth=0
+        ).pack(anchor="e", padx=25, pady=(0, 25))
+
+    def _submit_request(self):
+        """Validate the form and save a new request to the database."""
+        name = self.ent_name.get().strip()
+        category = self.cmb_category.get().strip()
+        location = self.ent_location.get().strip()
+        description = self.txt_desc.get("1.0", "end").strip()
+
+        errors = []
+        if not name:
+            errors.append("• Full name is required")
+        if not category:
+            errors.append("• Category is required")
+        if not location:
+            errors.append("• Location is required")
+        if not description:
+            errors.append("• Description is required")
+        elif len(description) < 10:
+            errors.append("• Description must be at least 10 characters")
+
+        if errors:
+            messagebox.showwarning("Incomplete Form", "\n".join(errors))
+            return
+
+        db.add_request(name, category, location, description)
+        messagebox.showinfo("Success", "Request submitted successfully!")
+        self.show_all_requests()
+
+    # ============================================================
+    #  ALL REQUESTS
+    # ============================================================
+    def show_all_requests(self):
+        """Table of all requests with filters, search, and actions."""
+        self._set_screen("all")
+        self._clear_content()
+
+        top = tk.Frame(self.content, bg=GREY_BG)
+        top.pack(fill="x", padx=25, pady=(20, 10))
+        tk.Label(top, text="All Requests", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(side="left")
+
+        self.lbl_count = tk.Label(top, text="", bg=GREY_BG,
+                                  fg=GREY_TEXT, font=FONT_SMALL)
+        self.lbl_count.pack(side="right", pady=(8, 0))
+
+        # Filter card
+        filter_card = tk.Frame(self.content, bg=WHITE,
+                               highlightthickness=1, highlightbackground=BORDER)
+        filter_card.pack(fill="x", padx=25, pady=(0, 12))
+
+        inner = tk.Frame(filter_card, bg=WHITE)
+        inner.pack(fill="x", padx=15, pady=12)
+
+        tk.Label(inner, text="🔍", bg=WHITE, fg=GREY_TEXT,
+                 font=("Segoe UI", 11)).pack(side="left")
+        self.ent_search = tk.Entry(inner, width=26, font=FONT_BODY,
+                                   relief="flat", bg="#f1f3f5")
+        self.ent_search.pack(side="left", padx=(4, 15), ipady=6)
+        self.ent_search.insert(0, SEARCH_PLACEHOLDER)
+        self.ent_search.config(fg="#9aa0a6")
+        self.ent_search.bind("<FocusIn>", self._clear_search_placeholder)
+        self.ent_search.bind("<FocusOut>", self._restore_search_placeholder)
+        self.ent_search.bind("<KeyRelease>", lambda e: self._load_requests_table())
+
+        tk.Label(inner, text="Category", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_SMALL).pack(side="left", padx=(0, 4))
+        self.cmb_filter_cat = ttk.Combobox(
+            inner, values=["All", "Food", "Money", "Clothes"],
+            state="readonly", width=10, font=FONT_BODY
+        )
+        self.cmb_filter_cat.set("All")
+        self.cmb_filter_cat.pack(side="left", padx=(0, 15))
+        self.cmb_filter_cat.bind("<<ComboboxSelected>>", lambda e: self._load_requests_table())
+
+        tk.Label(inner, text="Status", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_SMALL).pack(side="left", padx=(0, 4))
+        self.cmb_filter_status = ttk.Combobox(
+            inner, values=["All", "Open", "Completed"],
+            state="readonly", width=10, font=FONT_BODY
+        )
+        self.cmb_filter_status.set("All")
+        self.cmb_filter_status.pack(side="left", padx=(0, 15))
+        self.cmb_filter_status.bind("<<ComboboxSelected>>", lambda e: self._load_requests_table())
+
+        tk.Button(inner, text="✕ Clear", command=self._clear_filters,
+                  bg="#eceff1", fg="#37474f", font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=10, pady=5, cursor="hand2",
+                  borderwidth=0).pack(side="left")
+
+        tk.Button(inner, text="⟳", command=self._load_requests_table,
+                  bg="#eceff1", fg="#37474f", font=("Segoe UI", 11, "bold"),
+                  relief="flat", padx=10, pady=3, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=(6, 0))
+
+        tk.Button(inner, text="⬇ Export CSV", command=self._export_csv,
+                  bg="#eceff1", fg="#37474f", font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=10, pady=5, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=(6, 0))
+
+        # Table card
+        table_frame = tk.Frame(self.content, bg=WHITE,
+                               highlightthickness=1, highlightbackground=BORDER)
+        table_frame.pack(fill="both", expand=True, padx=25, pady=(0, 15))
+
+        columns = ("id", "name", "category", "location", "status", "date")
+        self.tree = ttk.Treeview(table_frame, columns=columns,
+                                 show="headings", selectmode="browse")
+
+        style = ttk.Style()
+        style.configure("Treeview", font=FONT_BODY, rowheight=30)
+        style.configure("Treeview.Heading", font=("Segoe UI", 10, "bold"),
+                        background=GREEN_DARK, foreground=WHITE)
+
+        headings = {
+            "id": ("ID", 45),
+            "name": ("Name", 150),
+            "category": ("Category", 95),
+            "location": ("Location", 150),
+            "status": ("Status", 95),
+            "date": ("Submitted", 135),
+        }
+        for col, (text, width) in headings.items():
+            self.tree.heading(col, text=text)
+            self.tree.column(col, width=width, anchor="w")
+
+        self.tree.tag_configure("odd", background="#fafbfc")
+        self.tree.tag_configure("even", background=WHITE)
+        self.tree.tag_configure("open", foreground="#2e7d32")
+        self.tree.tag_configure("completed", foreground="#8a8a8a")
+
+        scrollbar = ttk.Scrollbar(table_frame, orient="vertical",
+                                  command=self.tree.yview)
+        self.tree.configure(yscrollcommand=scrollbar.set)
+        self.tree.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        self.tree.bind("<<TreeviewSelect>>", self._on_select_request)
+
+        # Action buttons
+        btn_frame = tk.Frame(self.content, bg=GREY_BG)
+        btn_frame.pack(fill="x", padx=25, pady=(0, 20))
+
+        tk.Button(btn_frame, text="✓ Mark Completed",
+                  command=lambda: self._set_status("Completed"),
+                  bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 10, "bold"),
+                  relief="flat", padx=15, pady=8, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=5)
+        tk.Button(btn_frame, text="↺ Reopen",
+                  command=lambda: self._set_status("Open"),
+                  bg="#ef6c00", fg=WHITE, font=("Segoe UI", 10, "bold"),
+                  relief="flat", padx=15, pady=8, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=5)
+        tk.Button(btn_frame, text="🗑 Delete",
+                  command=self._delete_selected,
+                  bg="#c62828", fg=WHITE, font=("Segoe UI", 10, "bold"),
+                  relief="flat", padx=15, pady=8, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=5)
+
+        self._load_requests_table()
+
+    def _clear_search_placeholder(self, event):
+        if self.ent_search.get() == SEARCH_PLACEHOLDER:
+            self.ent_search.delete(0, "end")
+            self.ent_search.config(fg="#222")
+
+    def _restore_search_placeholder(self, event):
+        if not self.ent_search.get().strip():
+            self.ent_search.insert(0, SEARCH_PLACEHOLDER)
+            self.ent_search.config(fg="#9aa0a6")
+
+    def _clear_filters(self):
+        """Reset all filters and reload."""
+        self.ent_search.delete(0, "end")
+        self.ent_search.insert(0, SEARCH_PLACEHOLDER)
+        self.ent_search.config(fg="#9aa0a6")
+        self.cmb_filter_cat.set("All")
+        self.cmb_filter_status.set("All")
+        self._load_requests_table()
+
+    def _load_requests_table(self):
+        """Load requests from DB and apply current filters."""
+        if not hasattr(self, "tree"):
+            return
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+
+        raw_search = self.ent_search.get().strip().lower()
+        search = "" if raw_search == SEARCH_PLACEHOLDER.lower() else raw_search
+        cat = self.cmb_filter_cat.get()
+        status = self.cmb_filter_status.get()
+
+        all_reqs = db.get_all_requests()
+        shown = 0
+        for i, r in enumerate(all_reqs):
+            if cat != "All" and r["category"] != cat:
+                continue
+            if status != "All" and r["status"] != status:
+                continue
+            if search and search not in (
+                r["full_name"].lower() + " " + r["location"].lower() +
+                " " + r["description"].lower()
+            ):
+                continue
+
+            tags = ["odd" if i % 2 else "even"]
+            tags.append("open" if r["status"] == "Open" else "completed")
+            self.tree.insert("", "end", iid=str(r["id"]), tags=tuple(tags),
+                             values=(r["id"], r["full_name"], r["category"],
+                                     r["location"], r["status"], r["date_submitted"]))
+            shown += 1
+
+        self.lbl_count.config(text=f"Showing {shown} of {len(all_reqs)} requests")
+
+    def _on_select_request(self, event):
+        sel = self.tree.selection()
+        self.selected_request_id = int(sel[0]) if sel else None
+
+    def _set_status(self, status):
+        """Change status with confirmation."""
+        if self.selected_request_id is None:
+            messagebox.showinfo("Select a request", "Please select a request first.")
+            return
+        if not messagebox.askyesno("Confirm", f"Mark this request as {status}?"):
+            return
+        db.update_status(self.selected_request_id, status)
+        self._load_requests_table()
+        messagebox.showinfo("Updated", f"Request marked as {status}.")
+
+    def _delete_selected(self):
+        if self.selected_request_id is None:
+            messagebox.showinfo("Select a request", "Please select a request first.")
+            return
+        if messagebox.askyesno("Confirm Delete",
+                               "Delete this request permanently?"):
+            db.delete_request(self.selected_request_id)
+            self.selected_request_id = None
+            self._load_requests_table()
+
+    def _export_csv(self):
+        """Export all requests to a CSV file."""
+        rows = db.get_all_requests()
+        if not rows:
+            messagebox.showinfo("No data", "There are no requests to export.")
+            return
+        try:
+            with open("aidlink_requests.csv", "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow(["ID", "Name", "Category", "Location", "Status",
+                            "Date", "Description"])
+                for r in rows:
+                    w.writerow([r["id"], r["full_name"], r["category"],
+                                r["location"], r["status"], r["date_submitted"],
+                                r["description"]])
+            messagebox.showinfo("Exported", "Saved as aidlink_requests.csv")
+        except Exception as e:
+            messagebox.showerror("Export failed", str(e))
+
+    # ============================================================
+    #  AI ASSIST
+    # ============================================================
+    def show_ai_assist(self):
+        """Screen for running AI analysis on a selected request."""
+        self._set_screen("ai")
+        self._clear_content()
+
+        tk.Label(self.content, text="AI Assist", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 5))
+        tk.Label(self.content,
+                 text="Select a request and click 'Analyze with AI' to get help understanding it.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+
+        top = tk.Frame(self.content, bg=GREY_BG)
+        top.pack(fill="x", padx=25, pady=15)
+        tk.Label(top, text="Request:", bg=GREY_BG, font=FONT_BODY).pack(side="left")
+
+        self.ai_combo = ttk.Combobox(top, state="readonly", width=60,
+                                     font=FONT_BODY)
+        self.ai_combo.pack(side="left", padx=10)
+        self._refresh_ai_combo()
+        self.ai_combo.bind("<<ComboboxSelected>>", self._on_ai_selected)
+
+        self.btn_analyze = tk.Button(
+            top, text="🤖 Analyze with AI",
+            command=self._run_ai_analysis,
+            bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 10, "bold"),
+            relief="flat", padx=15, pady=6, cursor="hand2",
+            borderwidth=0
+        )
+        self.btn_analyze.pack(side="left", padx=5)
+
+        self.ai_panel = tk.Frame(self.content, bg=WHITE,
+                                 highlightthickness=1, highlightbackground=BORDER)
+        self.ai_panel.pack(fill="both", expand=True, padx=25, pady=(0, 20))
+
+        self.ai_text = tk.Text(self.ai_panel, wrap="word", font=FONT_BODY,
+                               bg=WHITE, fg="#222", relief="flat",
+                               padx=20, pady=20, state="disabled")
+        scrollbar = ttk.Scrollbar(self.ai_panel, orient="vertical",
+                                  command=self.ai_text.yview)
+        self.ai_text.configure(yscrollcommand=scrollbar.set)
+        self.ai_text.pack(side="left", fill="both", expand=True)
+        scrollbar.pack(side="right", fill="y")
+
+        # Text tags for nicer formatting
+        self.ai_text.tag_configure("h", font=("Segoe UI", 11, "bold"),
+                                   foreground=GREEN_DARK)
+        self.ai_text.tag_configure("k", font=("Segoe UI", 10, "bold"),
+                                   foreground="#333")
+        self.ai_text.tag_configure("demo", foreground="#c62828",
+                                   font=("Segoe UI", 9, "bold"))
+
+        self._write_ai_text(
+            "Select a request above and click 'Analyze with AI'.\n\n"
+            "The AI will summarize the request, suggest donor types, "
+            "identify missing information, and recommend next steps.\n\n"
+            "Note: The AI does not approve requests or verify anyone."
+        )
+
+    def _refresh_ai_combo(self):
+        all_reqs = db.get_all_requests()
+        values = [
+            f"#{r['id']} — {r['full_name']} ({r['category']}, {r['location']})"
+            for r in all_reqs
+        ]
+        self.ai_combo["values"] = values
+        self.ai_combo.set(values[0] if values else "")
+
+    def _on_ai_selected(self, event):
+        """When a request is selected, show any saved analysis immediately."""
+        sel = self.ai_combo.get().strip()
+        if not sel:
+            return
+        try:
+            req_id = int(sel.split("—")[0].strip().replace("#", ""))
+        except ValueError:
+            return
+        req = db.get_request(req_id)
+        if not req:
+            return
+        if req.get("ai_summary"):
+            self._write_ai_text(
+                f"(Saved analysis)\n\n"
+                f"REQUEST #{req_id}\n"
+                f"{'─' * 55}\n"
+                f"Requester : {req['full_name']}\n"
+                f"Category  : {req['category']}\n"
+                f"Location  : {req['location']}\n"
+                f"Status    : {req['status']}\n"
+                f"Submitted : {req['date_submitted']}\n"
+                f"Description: {req['description']}\n\n"
+                f"{'─' * 55}\n"
+                f"🧾 SUMMARY\n{req['ai_summary']}\n\n"
+                f"📂 IDENTIFIED CATEGORY\n{req['ai_category']}\n\n"
+                f"❓ MISSING INFORMATION\n{req['ai_missing_info']}\n\n"
+                f"🤝 SUGGESTED DONOR TYPES\n{req['ai_donors']}\n\n"
+                f"➡ NEXT STEPS\n{req['ai_next_steps']}"
+            )
+
+    def _write_ai_text(self, text):
+        """Replace the AI text area contents."""
+        self.ai_text.config(state="normal")
+        self.ai_text.delete("1.0", "end")
+        self.ai_text.insert("1.0", text)
+        self.ai_text.config(state="disabled")
+
+    def _write_ai_structured(self, req_id, req, analysis):
+        """Write AI results with bold headers and colors."""
+        self.ai_text.config(state="normal")
+        self.ai_text.delete("1.0", "end")
+
+        self.ai_text.insert("end", f"REQUEST #{req_id}\n", "h")
+        self.ai_text.insert("end", "─" * 55 + "\n")
+        self.ai_text.insert("end", f"Requester : {req['full_name']}\n")
+        self.ai_text.insert("end", f"Category  : {req['category']}\n")
+        self.ai_text.insert("end", f"Location  : {req['location']}\n")
+        self.ai_text.insert("end", f"Status    : {req['status']}\n")
+        self.ai_text.insert("end", f"Submitted : {req['date_submitted']}\n")
+        self.ai_text.insert("end", f"Description: {req['description']}\n\n")
+        self.ai_text.insert("end", "─" * 55 + "\n")
+
+        for title, key in [
+            ("🧾 SUMMARY", "summary"),
+            ("📂 IDENTIFIED CATEGORY", "category"),
+            ("❓ MISSING INFORMATION", "missing_info"),
+            ("🤝 SUGGESTED DONOR TYPES", "donors"),
+            ("➡ NEXT STEPS", "next_steps"),
+        ]:
+            self.ai_text.insert("end", "\n" + title + "\n", "h")
+            self.ai_text.insert("end", (analysis.get(key) or "") + "\n")
+
+        if analysis.get("_demo"):
+            self.ai_text.insert(
+                "end",
+                "\n⚠ DEMO MODE — no API key was found.\n"
+                "Set GROQ_API_KEY in your environment to use the real AI.\n",
+                "demo"
+            )
+
+        self.ai_text.config(state="disabled")
+
+
+def _run_ai_analysis(self):
+    """Run AI analysis in the background without freezing Tkinter."""
+
+    sel = self.ai_combo.get().strip()
+
+    if not sel:
+        messagebox.showinfo("No request", "Please submit a request first.")
+        return
+
+    try:
+        req_id = int(sel.split("—")[0].strip().replace("#", ""))
+    except ValueError:
+        messagebox.showerror("Error", "Could not read request id.")
+        return
+
+    req = db.get_request(req_id)
+
+    if not req:
+        messagebox.showerror("Not found", "Request no longer exists.")
+        return
+
+    # Show loading status
+    self._write_ai_text(
+        "⏳ AidLink AI is analyzing your request...\n"
+        "Please wait. You can still use the application."
+    )
+
+    self.btn_analyze.config(
+        state="disabled",
+        text="⏳ Analyzing..."
+    )
+
+    # This function runs after the background task finishes.
+    def finish_analysis(analysis=None, error=None):
+
+        self.btn_analyze.config(
+            state="normal",
+            text="🤖 Analyze with AI"
+        )
+
+        if error:
+            self._write_ai_text(
+                "❌ Analysis failed.\n\n"
+                f"Error: {error}"
+            )
+            return
+
+        try:
+            db.save_ai_analysis(
+                req_id,
+                analysis["summary"],
+                analysis["category"],
+                analysis["missing_info"],
+                analysis["donors"],
+                analysis["next_steps"]
+            )
+
+            self._write_ai_structured(req_id, req, analysis)
+
+        except Exception as e:
+            self._write_ai_text(
+                f"❌ Could not save or display the analysis:\n{e}"
+            )
+
+    # This function runs on a separate thread.
+    def background_task():
+
+        try:
+            analysis = ai.analyze_request(
+                req["full_name"],
+                req["category"],
+                req["location"],
+                req["description"]
+            )
+
+            self.root.after(
+                0,
+                lambda: finish_analysis(analysis=analysis)
+            )
+
+        except Exception as e:
+            self.root.after(
+                0,
+                lambda err=str(e): finish_analysis(error=err)
+            )
+
+    # Start the background task
+    threading.Thread(
+        target=background_task,
+        daemon=True
+    ).start()
