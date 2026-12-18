@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Request #{{ item.id }}{% endblock %}
+{% block page_heading %}Request details{% endblock %}
+{% block content %}
+<section class="panel detail-panel"><div class="section-head"><div><span class="eyebrow">REQUEST #{{ item.id }}</span><h2>{{ item.category }} assistance</h2></div><span class="status status-{{ item.status|lower }}">{{ item.status }}</span></div><div class="detail-grid"><div><span>Requester</span><strong>{{ item.full_name }}</strong></div><div><span>Location</span><strong>{{ item.location }}</strong></div><div><span>Submitted</span><strong>{{ item.date_submitted }}</strong></div></div><h3>Request description</h3><p class="description">{{ item.description }}</p>
+<form method="post" action="{{ url_for('change_status', request_id=item.id) }}" class="inline-form"><label>Update status<select name="status">{% for s in ['Open','Completed'] %}<option value="{{ s }}" {% if item.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label><button class="button button-secondary">Update status</button></form>
+<form method="post" action="{{ url_for('analyze_request', request_id=item.id) }}"><button class="button button-primary">✦ Analyze with AI</button></form>
+{% if item.ai_summary %}<div class="ai-result"><span class="eyebrow">AI ASSIST</span><h3>Analysis summary</h3><p>{{ item.ai_summary }}</p><h4>Category</h4><p>{{ item.ai_category }}</p><h4>Missing information</h4><p>{{ item.ai_missing_info }}</p><h4>Potential donors</h4><p>{{ item.ai_donors }}</p><h4>Suggested next steps</h4><p>{{ item.ai_next_steps }}</p></div>{% endif %}</section>
+{% endblock %}
