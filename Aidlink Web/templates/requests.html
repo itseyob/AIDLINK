@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}All requests{% endblock %}
+{% block page_heading %}All requests{% endblock %}
+{% block content %}
+<section class="panel"><div class="section-head"><div><span class="eyebrow">COMMUNITY SUPPORT</span><h2>Browse requests</h2></div></div>
+<form class="filters" method="get"><input name="q" value="{{ q }}" placeholder="Search name, location or details"><select name="category"><option value="">All categories</option>{% for c in categories %}<option value="{{ c }}" {% if selected_category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select><select name="status"><option value="">All statuses</option>{% for s in statuses %}<option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}</select><button class="button button-primary">Filter</button></form>
+{% if items %}<div class="request-list">{% for item in items %}<a class="request-row" href="{{ url_for('request_detail', request_id=item.id) }}"><div class="request-icon">{{ '🍞' if item.category == 'Food' else ('♥' if item.category == 'Money' else '♧') }}</div><div class="request-info"><strong>{{ item.category }} assistance · {{ item.full_name }}</strong><span>{{ item.location }} · {{ item.date_submitted }}</span><small>{{ item.description[:130] }}{% if item.description|length > 130 %}…{% endif %}</small></div><span class="status status-{{ item.status|lower }}">{{ item.status }}</span></a>{% endfor %}</div>{% else %}<div class="empty-state"><h3>No matching requests</h3><p>Try changing your search or filters.</p></div>{% endif %}</section>
+{% endblock %}
