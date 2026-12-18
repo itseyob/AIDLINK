@@ -918,3 +918,32 @@ class AidLinkApp:
             daemon=True
         ).start()
     
+    def show_about(self):
+        """Show application information and the supported assistance categories."""
+        self._set_screen("about")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=30)
+        panel = tk.Frame(page, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+        panel.pack(fill="x", padx=10, pady=10)
+        tk.Label(panel, text="ABOUT AIDLINK", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=28, pady=(25, 5))
+        tk.Label(panel, text="Connecting people who need help\nwith people who can help.",
+                 bg=WHITE, fg=GREEN_DARK, font=("Segoe UI", 23, "bold"),
+                 justify="left").pack(anchor="w", padx=28, pady=(0, 12))
+        tk.Label(
+            panel,
+            text="AidLink is a community assistance application that helps people share needs "
+                 "and connect with individuals and organizations willing to support them.",
+            bg=WHITE, fg=GREY_TEXT, font=FONT_BODY, wraplength=720,
+            justify="left"
+        ).pack(anchor="w", padx=28, pady=(0, 20))
+        tk.Label(panel, text="WAYS TO HELP", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=28)
+        tk.Label(panel, text="Food     ·     Money     ·     Clothes",
+                 bg=WHITE, fg=INK, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=28, pady=(6, 28))
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = AidLinkApp(root)
+    root.mainloop()
