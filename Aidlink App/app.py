@@ -87,6 +87,8 @@ class AidLinkApp:
             self.show_dashboard()
         elif self.current_screen == "ai":
             self._refresh_ai_combo()
+        elif self.current_screen == "donors":
+            self.show_donors()
 
     # ---------- Layout shell ----------
     def _build_layout(self):
@@ -122,6 +124,7 @@ class AidLinkApp:
             ("⌂   Home", self.show_dashboard),
             ("▦   Dashboard", self.show_dashboard),
             ("♡   Find requests", self.show_all_requests),
+            ("♧   Donor network", self.show_donors),
             ("＋   Ask for help", self.show_submit),
             ("✧   AI Assist", self.show_ai_assist),
             ("ⓘ   About", self.show_about),
@@ -367,17 +370,19 @@ class AidLinkApp:
         self._set_screen("submit")
         self._clear_content()
 
-        tk.Label(self.content, text="Submit Assistance Request",
-                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 5))
-        tk.Label(self.content, text="Fill in the form below to request help.",
-                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+        tk.Label(self.content, text="ASK YOUR COMMUNITY", bg=GREY_BG, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=38, pady=(26, 3))
+        tk.Label(self.content, text="What support would make a difference?",
+                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=38, pady=(0, 5))
+        tk.Label(self.content, text="Share the details helpers need to understand your request.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=38)
 
         form = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
                         highlightbackground=BORDER)
-        form.pack(padx=25, pady=20, fill="x")
+        form.pack(padx=38, pady=22, fill="x")
 
         fields = tk.Frame(form, bg=WHITE)
-        fields.pack(fill="x", padx=25, pady=25)
+        fields.pack(fill="x", padx=30, pady=28)
 
         tk.Label(fields, text="Full Name *", bg=WHITE, fg="#333",
                  font=FONT_BODY).grid(row=0, column=0, sticky="w", pady=(0, 4))
@@ -558,6 +563,7 @@ class AidLinkApp:
         scrollbar.pack(side="right", fill="y")
 
         self.tree.bind("<<TreeviewSelect>>", self._on_select_request)
+        self.tree.bind("<Double-1>", self._open_request_detail)
 
         # Action buttons
         btn_frame = tk.Frame(self.content, bg=GREY_BG)
@@ -639,6 +645,40 @@ class AidLinkApp:
         sel = self.tree.selection()
         self.selected_request_id = int(sel[0]) if sel else None
 
+    def _open_request_detail(self, event=None):
+        """Open a website-inspired request detail window."""
+        if self.selected_request_id is None:
+            return
+        request = db.get_request(self.selected_request_id)
+        if not request:
+            return
+        win = tk.Toplevel(self.root)
+        win.title(f"AidLink | Request #{request['id']}")
+        win.configure(bg=GREY_BG)
+        win.geometry("700x560")
+        panel = tk.Frame(win, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+        panel.pack(fill="both", expand=True, padx=22, pady=22)
+        tk.Label(panel, text=f"COMMUNITY REQUEST  ·  #{request['id']}", bg=WHITE,
+                 fg=GREEN_MAIN, font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=25, pady=(24, 5))
+        tk.Label(panel, text=f"{request['category']} assistance", bg=WHITE,
+                 fg=GREEN_DARK, font=("Segoe UI", 23, "bold")).pack(anchor="w", padx=25)
+        tk.Label(panel, text=request["status"].upper(), bg=MINT, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold"), padx=12, pady=6).pack(anchor="w", padx=25, pady=(10, 18))
+        details = tk.Frame(panel, bg="#f7f9f5")
+        details.pack(fill="x", padx=25, pady=(0, 18))
+        for label, value in [("LOCATION", request["location"]), ("SHARED BY", request["full_name"]), ("DATE SHARED", request["date_submitted"])]:
+            cell = tk.Frame(details, bg="#f7f9f5")
+            cell.pack(side="left", fill="x", expand=True, padx=12, pady=13)
+            tk.Label(cell, text=label, bg="#f7f9f5", fg=GREY_TEXT, font=("Segoe UI", 7, "bold")).pack(anchor="w")
+            tk.Label(cell, text=value, bg="#f7f9f5", fg=INK, font=("Segoe UI", 10, "bold"),
+                     wraplength=170).pack(anchor="w", pady=(4, 0))
+        tk.Label(panel, text="WHAT IS NEEDED", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=25)
+        tk.Label(panel, text=request["description"], bg=WHITE, fg=INK, font=FONT_BODY,
+                 wraplength=600, justify="left", anchor="nw").pack(fill="both", expand=True, padx=25, pady=(8, 20))
+        tk.Button(panel, text="Close", command=win.destroy, bg=GREEN_DARK, fg=WHITE,
+                  relief="flat", borderwidth=0, padx=18, pady=9, cursor="hand2").pack(anchor="e", padx=25, pady=(0, 22))
+
     def _set_status(self, status):
         """Change status with confirmation."""
         if self.selected_request_id is None:
@@ -682,6 +722,157 @@ class AidLinkApp:
     # ============================================================
     #  AI ASSIST
     # ============================================================
+    # ============================================================
+    #  DONOR NETWORK
+    # ============================================================
+    def show_donors(self):
+        """Show donor cards inspired by the website directory."""
+        self._set_screen("donors")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
+        tk.Label(page, text="COMMUNITY NETWORK", bg=GREY_BG, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w")
+        head = tk.Frame(page, bg=GREY_BG)
+        head.pack(fill="x", pady=(4, 8))
+        tk.Label(head, text="Meet the helpers", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(side="left")
+        tk.Button(head, text="＋ Register a donor", command=self.show_add_donor,
+                  bg=GREEN_DARK, fg=WHITE, relief="flat", borderwidth=0,
+                  padx=15, pady=9, font=("Segoe UI", 9, "bold"),
+                  cursor="hand2").pack(side="right")
+        tk.Label(page, text="Explore people and organizations ready to support the community.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", pady=(0, 15))
+        donors = db.get_all_donors()
+        if not donors:
+            empty = tk.Frame(page, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+            empty.pack(fill="x", pady=10)
+            tk.Label(empty, text="♡", bg=WHITE, fg=GREEN_MAIN, font=("Segoe UI", 34, "bold")).pack(pady=(20, 3))
+            tk.Label(empty, text="The donor network is growing.", bg=WHITE, fg=GREEN_DARK,
+                     font=("Segoe UI", 15, "bold")).pack()
+            tk.Label(empty, text="Register the first community donor profile.",
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_BODY).pack(pady=(4, 20))
+            return
+        grid = tk.Frame(page, bg=GREY_BG)
+        grid.pack(fill="both", expand=True)
+        for col in range(3):
+            grid.columnconfigure(col, weight=1)
+        for i, donor in enumerate(donors):
+            row, col = divmod(i, 3)
+            card = tk.Frame(grid, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+            card.grid(row=row, column=col, sticky="nsew", padx=8, pady=8)
+            tk.Label(card, text=(donor["name"][:1] or "?").upper(), bg=MINT, fg=GREEN_DARK,
+                     font=("Segoe UI", 17, "bold"), width=3, height=1).pack(anchor="w", padx=17, pady=(17, 10))
+            tk.Label(card, text="COMMUNITY DONOR", bg=WHITE, fg=GREEN_MAIN,
+                     font=("Segoe UI", 7, "bold")).pack(anchor="w", padx=17)
+            tk.Label(card, text=donor["organization"] or donor["name"], bg=WHITE, fg=INK,
+                     font=("Segoe UI", 13, "bold"), wraplength=210, justify="left").pack(anchor="w", padx=17, pady=(5, 2))
+            tk.Label(card, text=donor["location"] or "Location not listed", bg=WHITE,
+                     fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=17)
+            tk.Label(card, text=donor["categories"], bg=WHITE, fg=GREEN_MAIN,
+                     font=("Segoe UI", 8, "bold"), wraplength=210).pack(anchor="w", padx=17, pady=12)
+            tk.Button(card, text="View profile  →",
+                      command=lambda donor_id=donor["id"]: self.show_donor_detail(donor_id),
+                      bg=MINT, fg=GREEN_DARK, relief="flat", borderwidth=0,
+                      padx=12, pady=8, font=("Segoe UI", 8, "bold"),
+                      cursor="hand2").pack(anchor="w", padx=17, pady=(0, 17))
+
+    def show_add_donor(self):
+        """Donor registration form."""
+        self._set_screen("add_donor")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
+        tk.Label(page, text="JOIN THE COMMUNITY NETWORK", bg=GREY_BG, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w")
+        tk.Label(page, text="Register a donor", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", pady=(4, 5))
+        tk.Label(page, text="Add a person or organization willing to offer support.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w")
+        panel = tk.Frame(page, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+        panel.pack(fill="x", pady=18)
+        fields = tk.Frame(panel, bg=WHITE)
+        fields.pack(fill="x", padx=28, pady=24)
+        def entry(label, row):
+            tk.Label(fields, text=label, bg=WHITE, fg=INK,
+                     font=("Segoe UI", 9, "bold")).grid(row=row, column=0, sticky="w", pady=(8, 4))
+            box = tk.Entry(fields, font=FONT_BODY, relief="solid", bd=1)
+            box.grid(row=row+1, column=0, sticky="ew", ipady=6)
+            return box
+        self.donor_name = entry("Contact person's name *", 0)
+        self.donor_org = entry("Organization or business (optional)", 2)
+        self.donor_location = entry("Location", 4)
+        self.donor_contact = entry("Public contact (optional)", 6)
+        tk.Label(fields, text="Support categories *", bg=WHITE, fg=INK,
+                 font=("Segoe UI", 9, "bold")).grid(row=8, column=0, sticky="w", pady=(12, 5))
+        self.donor_categories = {}
+        checks = tk.Frame(fields, bg=WHITE)
+        checks.grid(row=9, column=0, sticky="w")
+        for category in ("Food", "Money", "Clothes"):
+            variable = tk.BooleanVar(value=False)
+            self.donor_categories[category] = variable
+            tk.Checkbutton(checks, text=category, variable=variable, bg=WHITE,
+                           fg=INK, activebackground=WHITE, selectcolor=MINT,
+                           font=FONT_BODY).pack(side="left", padx=(0, 18))
+        tk.Label(fields, text="About this donor", bg=WHITE, fg=INK,
+                 font=("Segoe UI", 9, "bold")).grid(row=10, column=0, sticky="w", pady=(12, 4))
+        self.donor_about = tk.Text(fields, height=4, font=FONT_BODY, relief="solid", bd=1)
+        self.donor_about.grid(row=11, column=0, sticky="ew")
+        fields.columnconfigure(0, weight=1)
+        tk.Button(panel, text="Save donor profile", command=self._save_donor,
+                  bg=GREEN_DARK, fg=WHITE, relief="flat", borderwidth=0,
+                  padx=18, pady=10, font=("Segoe UI", 9, "bold"),
+                  cursor="hand2").pack(anchor="e", padx=28, pady=(0, 22))
+
+    def _save_donor(self):
+        name = self.donor_name.get().strip()
+        categories = [category for category, var in self.donor_categories.items() if var.get()]
+        if not name or not categories:
+            messagebox.showwarning("Missing information", "Enter a donor name and choose at least one support category.")
+            return
+        try:
+            db.add_donor(name, self.donor_org.get().strip(), self.donor_location.get().strip(),
+                         ", ".join(categories), self.donor_about.get("1.0", "end").strip(),
+                         self.donor_contact.get().strip())
+        except Exception as error:
+            messagebox.showerror("Could not save donor", str(error))
+            return
+        messagebox.showinfo("Saved", "Donor profile added.")
+        self.show_donors()
+
+    def show_donor_detail(self, donor_id):
+        donor = db.get_donor(donor_id)
+        if not donor:
+            messagebox.showerror("Not found", "Donor profile not found.")
+            return
+        self._set_screen("donor_detail")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
+        panel = tk.Frame(page, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+        panel.pack(fill="x", padx=10, pady=10)
+        tk.Label(panel, text=(donor["name"][:1] or "?").upper(), bg=MINT, fg=GREEN_DARK,
+                 font=("Segoe UI", 24, "bold"), width=3, height=2).pack(anchor="w", padx=28, pady=(25, 12))
+        tk.Label(panel, text="AIDLINK DONOR", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=28)
+        tk.Label(panel, text=donor["organization"] or donor["name"], bg=WHITE,
+                 fg=GREEN_DARK, font=("Segoe UI", 22, "bold")).pack(anchor="w", padx=28, pady=(5, 2))
+        tk.Label(panel, text=f"Profile managed by {donor['name']}  ·  {donor['location'] or 'Location not listed'}",
+                 bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=28)
+        tk.Label(panel, text=donor["about"] or "This donor is part of the AidLink community and is ready to explore ways to help.",
+                 bg=WHITE, fg=INK, font=FONT_BODY, wraplength=700, justify="left").pack(anchor="w", padx=28, pady=(18, 15))
+        tk.Label(panel, text="SUPPORT CATEGORIES", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=28)
+        tk.Label(panel, text=donor["categories"], bg=MINT, fg=GREEN_DARK,
+                 font=("Segoe UI", 9, "bold"), padx=12, pady=8).pack(anchor="w", padx=28, pady=(7, 14))
+        if donor["contact"]:
+            tk.Label(panel, text=f"Public contact: {donor['contact']}", bg=WHITE,
+                     fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=28, pady=(0, 16))
+        tk.Button(panel, text="← Back to donor network", command=self.show_donors,
+                  bg=GREEN_DARK, fg=WHITE, relief="flat", borderwidth=0,
+                  padx=16, pady=9, font=("Segoe UI", 9, "bold"),
+                  cursor="hand2").pack(anchor="w", padx=28, pady=(0, 25))
+
     def show_ai_assist(self):
         """Screen for running AI analysis on a selected request."""
         self._set_screen("ai")
