@@ -563,6 +563,23 @@ def admin_request_status(request_id):
     return redirect(url_for("admin"))
 
 
+@app.route("/requests/<int:request_id>/status", methods=["POST"])
+@login_required
+def change_status(request_id):
+    status = request.form.get("status", "")
+    if status not in STATUSES:
+        abort(400)
+    with get_db() as conn:
+        item = conn.execute("SELECT user_id FROM requests WHERE id=?", (request_id,)).fetchone()
+        if not item:
+            abort(404)
+        if current_user()["role"] != "admin" and item["user_id"] != current_user()["id"]:
+            abort(403)
+        conn.execute("UPDATE requests SET status=? WHERE id=?", (status, request_id))
+    flash("Request status updated.", "success")
+    return redirect(url_for("request_detail", request_id=request_id))
+
+
 @app.route("/requests/<int:request_id>/analyze", methods=["POST"])
 @roles_required("requester", "admin")
 def analyze_request(request_id):
