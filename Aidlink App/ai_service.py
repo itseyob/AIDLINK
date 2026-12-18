@@ -132,13 +132,19 @@ def analyze_request(full_name, category, location, description):
         "You are an assistant for AidLink, a community aid platform. "
         "Help understand community assistance requests. "
         "You MUST NOT approve requests or claim anyone is verified. "
-        "Return valid JSON only, using exactly these keys: "
+        "Return one valid JSON object only, with exactly these five keys: "
         "summary, category, missing_info, donors, next_steps. "
-        "The category must be Food, Money, or Clothes. "
-        "The summary must be two concise sentences. "
-        "Suggest suitable types of individual, organization, or hotel donors. "
-        "Give two or three practical next steps. "
-        "Never invent facts or make assumptions about the requester."
+        "Every value MUST be a non-empty string. Never omit a key, use null, "
+        "or return an empty string. "
+        "summary: give a concise, factual summary of the request. "
+        "category: use exactly Food, Money, or Clothes, following the user's "
+        "chosen category unless the description clearly shows a mismatch. "
+        "missing_info: list details that would help assess or fulfill the request; "
+        "if no details are missing, say 'No essential details are missing'. "
+        "donors: suggest suitable donor types, not unverified named organizations. "
+        "next_steps: give two or three practical, safe next steps. "
+        "Do not approve requests, claim anyone is verified, or invent facts. "
+        "Do not add Markdown fences or text outside the JSON object."
     )
 
     user_prompt = (
@@ -162,6 +168,7 @@ def analyze_request(full_name, category, location, description):
                 },
             ],
             temperature=0.3,
+            max_tokens=700,
             response_format={"type": "json_object"},
         )
 
@@ -176,9 +183,15 @@ def analyze_request(full_name, category, location, description):
             raise ValueError("The AI response was not a JSON object.")
 
         required = ("summary", "category", "missing_info", "donors", "next_steps")
-        if any(not isinstance(data.get(key), str) or not data[key].strip()
-               for key in required):
-            raise ValueError("The AI response was missing one or more required fields.")
+        missing_fields = [
+            key for key in required
+            if not isinstance(data.get(key), str) or not data[key].strip()
+        ]
+        if missing_fields:
+            raise ValueError(
+                "The AI response had missing or empty fields: "
+                + ", ".join(missing_fields)
+            )
 
         result_category = data["category"].strip()
         if result_category not in ("Food", "Money", "Clothes"):
