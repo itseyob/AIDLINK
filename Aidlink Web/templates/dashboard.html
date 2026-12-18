@@ -2,13 +2,13 @@
 {% block title %}Dashboard{% endblock %}
 {% block page_heading %}Community overview{% endblock %}
 {% block content %}
-<section class="welcome"><div><span class="eyebrow">WELCOME TO AIDLINK</span><h2>Help starts with connection.</h2><p>Bring people who need support together with people and organizations ready to help.</p><a class="button button-primary" href="{{ url_for('new_request') }}">Submit a request</a></div><div class="welcome-art">♡</div></section>
+<section class="welcome"><div><span class="eyebrow">A COMMUNITY THAT CARES</span><h2>Small acts can change someone's day.</h2><p>AidLink brings people who need support together with individuals, organizations and local businesses ready to make a difference.</p><a class="button button-primary" href="{{ url_for('new_request') }}">＋ Create a request</a></div><div class="welcome-art">♡</div></section>
 <div class="stats-grid">
-<div class="stat-card"><span>Total requests</span><strong>{{ stats.total }}</strong></div>
-<div class="stat-card"><span>Open requests</span><strong>{{ stats.open }}</strong></div>
-<div class="stat-card"><span>Completed</span><strong>{{ stats.completed }}</strong></div>
+<div class="stat-card"><span>Total community requests</span><strong>{{ stats.total }}</strong></div>
+<div class="stat-card"><span>Waiting for support</span><strong>{{ stats.open }}</strong></div>
+<div class="stat-card"><span>Marked completed</span><strong>{{ stats.completed }}</strong></div>
 </div>
-<section class="panel"><div class="section-head"><div><span class="eyebrow">LATEST ACTIVITY</span><h2>Recent requests</h2></div><a href="{{ url_for('requests_page') }}">View all →</a></div>
-{% if recent %}<div class="request-list">{% for item in recent %}<a class="request-row" href="{{ url_for('request_detail', request_id=item.id) }}"><div class="request-icon">{{ '🍞' if item.category == 'Food' else ('♥' if item.category == 'Money' else '♧') }}</div><div class="request-info"><strong>{{ item.category }} assistance</strong><span>{{ item.location }} · {{ item.date_submitted }}</span></div><span class="status status-{{ item.status|lower }}">{{ item.status }}</span></a>{% endfor %}</div>{% else %}<div class="empty-state"><h3>No requests yet</h3><p>Be the first to submit a request for support.</p><a href="{{ url_for('new_request') }}">Create a request →</a></div>{% endif %}
+<section class="panel"><div class="section-head"><div><span class="eyebrow">COMMUNITY ACTIVITY</span><h2>Latest requests</h2></div><a href="{{ url_for('requests_page') }}">Explore all requests →</a></div>
+{% if recent %}<div class="request-list">{% for item in recent %}<a class="request-row" href="{{ url_for('request_detail', request_id=item.id) }}"><div class="request-icon">{{ '🍞' if item.category == 'Food' else ('♥' if item.category == 'Money' else '♧') }}</div><div class="request-info"><strong>{{ item.category }} support · {{ item.full_name }}</strong><span>{{ item.location }} · {{ item.date_submitted }}</span><small>{{ item.description[:115] }}{% if item.description|length > 115 %}…{% endif %}</small></div><span class="status status-{{ item.status|lower }}">{{ item.status }}</span></a>{% endfor %}</div>{% else %}<div class="empty-state"><h3>Your community story starts here.</h3><p>There are no requests yet. Add the first one and help make support easier to find.</p><a href="{{ url_for('new_request') }}">Create the first request →</a></div>{% endif %}
 </section>
 {% endblock %}
