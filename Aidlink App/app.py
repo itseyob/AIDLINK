@@ -185,7 +185,7 @@ class AidLinkApp:
             self.sidebar, text=label, command=cmd,
             bg=GREEN_DARK, fg="#c5d6cc", font=("Segoe UI", 10, "bold"),
             relief="flat", anchor="w", padx=18, pady=12,
-            activebackground="#ffffff18", activeforeground=WHITE,
+            activebackground=GREEN_HOVER, activeforeground=WHITE,
             cursor="hand2", borderwidth=0
         )
         btn.pack(fill="x", padx=12, pady=3)
