@@ -227,7 +227,7 @@ def dashboard():
                 "completed": conn.execute("SELECT COUNT(*) FROM help_offers WHERE donor_id=? AND status='Accepted'", (u["id"],)).fetchone()[0]
             }
             recent = conn.execute(
-                "SELECT o.id AS offer_id,o.status AS offer_status,o.created_at,r.id,r.category,r.location,r.status,r.description "
+                "SELECT o.id AS offer_id,o.status AS status,o.created_at,r.id,r.category,r.location,r.status AS request_status,r.description "
                 "FROM help_offers o JOIN requests r ON r.id=o.request_id WHERE o.donor_id=? "
                 "ORDER BY o.id DESC LIMIT 5", (u["id"],)
             ).fetchall()
