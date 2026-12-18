@@ -21,17 +21,21 @@ import database as db
 import ai_service as ai
 
 # ---------- Color palette (green & white) ----------
-GREEN_DARK = "#1b5e20"
-GREEN_MAIN = "#2e7d32"
-GREEN_LIGHT = "#a5d6a7"
-GREEN_HOVER = "#1b4d1f"
+# AidLink web-version visual system, translated into native Tkinter styles.
+GREEN_DARK = "#153f32"       # forest
+GREEN_MAIN = "#2e7657"       # green
+GREEN_LIGHT = "#d5e9a7"      # lime
+GREEN_HOVER = "#205744"
 WHITE = "#ffffff"
-GREY_BG = "#f4f6f8"
-GREY_TEXT = "#5a5a5a"
-BORDER = "#d0d7de"
+GREY_BG = "#f7f7f1"          # warm cream
+GREY_TEXT = "#718078"
+BORDER = "#e7ebe5"
+INK = "#1d2b25"
+MINT = "#e8f1e9"
+PANEL_BG = "#ffffff"
 
-FONT_TITLE = ("Segoe UI", 18, "bold")
-FONT_H2 = ("Segoe UI", 13, "bold")
+FONT_TITLE = ("Segoe UI", 22, "bold")
+FONT_H2 = ("Segoe UI", 15, "bold")
 FONT_BODY = ("Segoe UI", 10)
 FONT_SMALL = ("Segoe UI", 9)
 
@@ -86,56 +90,105 @@ class AidLinkApp:
 
     # ---------- Layout shell ----------
     def _build_layout(self):
-        """Build the sidebar and main content frame."""
-        # Sidebar
-        self.sidebar = tk.Frame(self.root, bg=GREEN_DARK, width=220)
+        """Build the web-inspired AidLink shell using native Tkinter widgets."""
+        self.sidebar = tk.Frame(self.root, bg=GREEN_DARK, width=250)
         self.sidebar.pack(side="left", fill="y")
         self.sidebar.pack_propagate(False)
 
+        brand = tk.Frame(self.sidebar, bg=GREEN_DARK)
+        brand.pack(fill="x", padx=22, pady=(28, 42))
+        mark = tk.Label(
+            brand, text="A", bg=GREEN_LIGHT, fg=GREEN_DARK,
+            font=("Segoe UI", 23, "bold"), width=2, height=1
+        )
+        mark.pack(side="left", padx=(0, 11))
+        brand_text = tk.Frame(brand, bg=GREEN_DARK)
+        brand_text.pack(side="left")
         tk.Label(
-            self.sidebar, text="🌿 AidLink",
-            bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 18, "bold")
-        ).pack(pady=(25, 5))
+            brand_text, text="AidLink", bg=GREEN_DARK, fg=WHITE,
+            font=("Segoe UI", 20, "bold")
+        ).pack(anchor="w")
+        tk.Label(
+            brand_text, text="C O M M U N I T Y   S U P P O R T",
+            bg=GREEN_DARK, fg="#a9c2b3", font=("Segoe UI", 7, "bold")
+        ).pack(anchor="w", pady=(1, 0))
 
         tk.Label(
-            self.sidebar, text="AI Community Assistance",
-            bg=GREEN_DARK, fg=GREEN_LIGHT, font=FONT_SMALL
-        ).pack(pady=(0, 25))
+            self.sidebar, text="N A V I G A T I O N", bg=GREEN_DARK,
+            fg="#8da99a", font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w", padx=25, pady=(0, 12))
 
         nav_items = [
-            ("📊  Dashboard", self.show_dashboard),
-            ("📝  Submit Request", self.show_submit),
-            ("📋  All Requests", self.show_all_requests),
-            ("🤖  AI Assist", self.show_ai_assist),
-            ("ℹ  About", self.show_about),
+            ("⌂   Home", self.show_dashboard),
+            ("▦   Dashboard", self.show_dashboard),
+            ("♡   Find requests", self.show_all_requests),
+            ("＋   Ask for help", self.show_submit),
+            ("✧   AI Assist", self.show_ai_assist),
+            ("ⓘ   About", self.show_about),
         ]
-        for label, cmd in nav_items:
-            self._sidebar_button(label, cmd)
+        self.nav_buttons = []
+        for label, command in nav_items:
+            self._sidebar_button(label, command)
 
-        # Mode indicator at the bottom
-        mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
-        mode_color = "#ffb74d" if ai.is_demo_mode() else GREEN_LIGHT
+        bottom = tk.Frame(
+            self.sidebar, bg="#1b4b3b", highlightthickness=1,
+            highlightbackground="#315d4d"
+        )
+        bottom.pack(side="bottom", fill="x", padx=15, pady=18)
+        tk.Label(bottom, text="♡", bg="#1b4b3b", fg=GREEN_LIGHT,
+                 font=("Segoe UI", 22, "bold")).pack(anchor="w", padx=14, pady=(10, 0))
+        tk.Label(bottom, text="Small acts. Real impact.", bg="#1b4b3b",
+                 fg=WHITE, font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=14)
         tk.Label(
-            self.sidebar, text=mode,
-            bg=GREEN_DARK, fg=mode_color, font=("Segoe UI", 9, "bold")
-        ).pack(side="bottom", pady=15)
+            bottom, text="Stronger communities start\nwhen we help one another.",
+            bg="#1b4b3b", fg="#b8c9bf", font=FONT_SMALL, justify="left"
+        ).pack(anchor="w", padx=14, pady=(3, 12))
 
-        # Main content area
+        mode = "DEMO MODE" if ai.is_demo_mode() else "AI CONNECTED"
+        mode_color = "#e9c77a" if ai.is_demo_mode() else GREEN_LIGHT
+        tk.Label(
+            self.sidebar, text=mode, bg=GREEN_DARK, fg=mode_color,
+            font=("Segoe UI", 8, "bold")
+        ).pack(side="bottom", pady=(0, 5))
+
         self.content = tk.Frame(self.root, bg=GREY_BG)
         self.content.pack(side="right", fill="both", expand=True)
 
+        # A slim top bar mirrors the website's header.
+        self.topbar = tk.Frame(
+            self.content, bg=WHITE, height=88,
+            highlightthickness=1, highlightbackground=BORDER
+        )
+        self.topbar.pack(fill="x", side="top")
+        self.topbar.pack_propagate(False)
+        title_area = tk.Frame(self.topbar, bg=WHITE)
+        title_area.pack(side="left", padx=38, pady=15)
+        tk.Label(
+            title_area, text="A I D L I N K   C O M M U N I T Y   P L A T F O R M",
+            bg=WHITE, fg=GREEN_MAIN, font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w")
+        tk.Label(
+            title_area, text="Community support, made simple",
+            bg=WHITE, fg=INK, font=("Segoe UI", 17, "bold")
+        ).pack(anchor="w", pady=(2, 0))
+        tk.Label(
+            self.topbar, text="●  DESKTOP APP",
+            bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8, "bold")
+        ).pack(side="right", padx=35)
+
     def _sidebar_button(self, label, cmd):
-        """Create a hover-aware sidebar button."""
+        """Create a web-style sidebar navigation button."""
         btn = tk.Button(
             self.sidebar, text=label, command=cmd,
-            bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 11),
-            relief="flat", anchor="w", padx=25, pady=12,
-            activebackground=GREEN_HOVER, activeforeground=WHITE,
+            bg=GREEN_DARK, fg="#c5d6cc", font=("Segoe UI", 10, "bold"),
+            relief="flat", anchor="w", padx=18, pady=12,
+            activebackground="#ffffff18", activeforeground=WHITE,
             cursor="hand2", borderwidth=0
         )
-        btn.pack(fill="x", pady=2)
-        btn.bind("<Enter>", lambda e: btn.config(bg=GREEN_HOVER))
-        btn.bind("<Leave>", lambda e: btn.config(bg=GREEN_DARK))
+        btn.pack(fill="x", padx=12, pady=3)
+        btn.bind("<Enter>", lambda event: btn.config(bg=GREEN_HOVER, fg=WHITE))
+        btn.bind("<Leave>", lambda event: btn.config(bg=GREEN_DARK, fg="#c5d6cc"))
+        self.nav_buttons.append(btn)
 
     # ---------- Screen switching ----------
     def _clear_content(self):
@@ -150,75 +203,118 @@ class AidLinkApp:
     #  DASHBOARD
     # ============================================================
     def show_dashboard(self):
-        """Dashboard with stat cards, bar chart, and recent requests."""
+        """Web-inspired dashboard with a welcome hero, compact stats and activity."""
         self._set_screen("dashboard")
         self._clear_content()
 
-        header = tk.Frame(self.content, bg=GREY_BG)
-        header.pack(fill="x", padx=25, pady=(20, 10))
-        tk.Label(header, text="Dashboard", bg=GREY_BG,
-                 fg=GREEN_DARK, font=FONT_TITLE).pack(side="left")
-        tk.Label(header, text="Overview of all assistance requests",
-                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(side="left", padx=15, pady=(8, 0))
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
 
         stats = db.get_dashboard_stats()
-
-        cards_frame = tk.Frame(self.content, bg=GREY_BG)
-        cards_frame.pack(fill="x", padx=25, pady=15)
-
-        cards = [
-            ("Total Requests", stats["total"], GREEN_DARK),
-            ("Open", stats["open"], "#ef6c00"),
-            ("Completed", stats["completed"], GREEN_MAIN),
-            ("Food", stats["food"], "#388e3c"),
-            ("Money", stats["money"], "#1565c0"),
-            ("Clothes", stats["clothes"], "#6a1b9a"),
-        ]
-
-        for i, (title, value, color) in enumerate(cards):
-            row, col = divmod(i, 3)
-            card = tk.Frame(cards_frame, bg=WHITE, highlightthickness=1,
-                            highlightbackground=BORDER)
-            card.grid(row=row, column=col, padx=8, pady=8, sticky="nsew")
-
-            tk.Frame(card, bg=color, height=5).pack(fill="x")
-            tk.Label(card, text=title, bg=WHITE, fg=GREY_TEXT,
-                     font=FONT_SMALL).pack(anchor="w", padx=15, pady=(12, 0))
-            tk.Label(card, text=str(value), bg=WHITE, fg=color,
-                     font=("Segoe UI", 26, "bold")).pack(anchor="w", padx=15, pady=(0, 15))
-
-        for c in range(3):
-            cards_frame.columnconfigure(c, weight=1)
-
-        # Bar chart
-        tk.Label(self.content, text="Requests by Category", bg=GREY_BG,
-                 fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(15, 5))
-
-        chart_card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
-                              highlightbackground=BORDER)
-        chart_card.pack(fill="x", padx=25, pady=(0, 15))
-
-        canvas = tk.Canvas(chart_card, bg=WHITE, height=160, highlightthickness=0)
-        canvas.pack(fill="x", padx=20, pady=15)
-
-        self._draw_bar_chart(canvas, {
-            "Food": stats["food"],
-            "Money": stats["money"],
-            "Clothes": stats["clothes"],
-        })
-
-        # Recent requests
-        tk.Label(self.content, text="Recent Requests", bg=GREY_BG,
-                 fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(10, 5))
-
         recent = db.get_all_requests()[:5]
-        if not recent:
-            tk.Label(self.content, text="No requests yet. Go to 'Submit Request'.",
-                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
-            return
 
-        for r in recent:
-            self._mini_request_row(self.content, r)
+        hero = tk.Frame(page, bg=GREEN_DARK, height=205)
+        hero.pack(fill="x", pady=(0, 18))
+        hero.pack_propagate(False)
+        hero_copy = tk.Frame(hero, bg=GREEN_DARK)
+        hero_copy.pack(side="left", fill="both", expand=True, padx=30, pady=25)
+        tk.Label(
+            hero_copy, text="WELCOME TO AIDLINK", bg=GREEN_DARK,
+            fg=GREEN_LIGHT, font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w")
+        tk.Label(
+            hero_copy, text="When we connect,\ncommunities grow.",
+            bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 25, "bold"),
+            justify="left"
+        ).pack(anchor="w", pady=(9, 5))
+        tk.Label(
+            hero_copy,
+            text="Bring people who need support together with people ready to help.",
+            bg=GREEN_DARK, fg="#c5d6cc", font=FONT_BODY
+        ).pack(anchor="w")
+        tk.Label(
+            hero, text="♡", bg="#205744", fg=GREEN_LIGHT,
+            font=("Segoe UI", 72, "bold"), width=4
+        ).pack(side="right", padx=35, pady=30)
+
+        stat_area = tk.Frame(page, bg=GREY_BG)
+        stat_area.pack(fill="x", pady=(0, 18))
+        stat_cards = [
+            ("TOTAL REQUESTS", stats["total"], "Community needs"),
+            ("OPEN REQUESTS", stats["open"], "Looking for support"),
+            ("COMPLETED", stats["completed"], "Help delivered"),
+        ]
+        for col, (label, value, note) in enumerate(stat_cards):
+            card = tk.Frame(
+                stat_area, bg=WHITE, highlightthickness=1,
+                highlightbackground=BORDER
+            )
+            card.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 8, 8 if col < 2 else 0))
+            tk.Label(card, text=label, bg=WHITE, fg=GREY_TEXT,
+                     font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=18, pady=(15, 0))
+            tk.Label(card, text=str(value), bg=WHITE, fg=GREEN_DARK,
+                     font=("Segoe UI", 25, "bold")).pack(anchor="w", padx=18, pady=(2, 0))
+            tk.Label(card, text=note, bg=WHITE, fg=GREY_TEXT,
+                     font=("Segoe UI", 8)).pack(anchor="w", padx=18, pady=(0, 14))
+            stat_area.columnconfigure(col, weight=1)
+
+        lower = tk.Frame(page, bg=GREY_BG)
+        lower.pack(fill="both", expand=True)
+
+        activity = tk.Frame(
+            lower, bg=WHITE, highlightthickness=1,
+            highlightbackground=BORDER
+        )
+        activity.pack(side="left", fill="both", expand=True, padx=(0, 12))
+        head = tk.Frame(activity, bg=WHITE)
+        head.pack(fill="x", padx=20, pady=(18, 12))
+        tk.Label(head, text="LATEST ACTIVITY", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w")
+        tk.Label(head, text="Recent requests", bg=WHITE, fg=INK,
+                 font=("Segoe UI", 16, "bold")).pack(anchor="w", pady=(3, 0))
+
+        if recent:
+            for request in recent:
+                self._mini_request_row(activity, request)
+        else:
+            tk.Label(
+                activity, text="Nothing here just yet.\nNew requests will appear here.",
+                bg=WHITE, fg=GREY_TEXT, font=FONT_BODY, justify="center"
+            ).pack(fill="x", pady=35)
+
+        categories = tk.Frame(
+            lower, bg="#e8eee4", width=225,
+            highlightthickness=1, highlightbackground="#dce6d9"
+        )
+        categories.pack(side="right", fill="y")
+        categories.pack_propagate(False)
+        tk.Label(
+            categories, text="WAYS TO HELP", bg="#e8eee4",
+            fg=GREEN_MAIN, font=("Segoe UI", 8, "bold")
+        ).pack(anchor="w", padx=18, pady=(20, 5))
+        tk.Label(
+            categories, text="Help comes in\nmany forms.",
+            bg="#e8eee4", fg=GREEN_DARK,
+            font=("Segoe UI", 16, "bold"), justify="left"
+        ).pack(anchor="w", padx=18, pady=(0, 14))
+        for icon, category, color in [
+            ("🍞", "Food", GREEN_MAIN),
+            ("♥", "Money", "#9a6a38"),
+            ("♧", "Clothes", "#557b67"),
+        ]:
+            item = tk.Frame(categories, bg=WHITE)
+            item.pack(fill="x", padx=13, pady=5)
+            tk.Label(item, text=icon, bg=MINT, fg=color,
+                     font=("Segoe UI", 14), width=3).pack(side="left", padx=8, pady=8)
+            tk.Label(item, text=category, bg=WHITE, fg=INK,
+                     font=("Segoe UI", 10, "bold")).pack(side="left")
+        tk.Button(
+            categories, text="＋  Create a request",
+            command=self.show_submit, bg=GREEN_DARK, fg=WHITE,
+            activebackground=GREEN_MAIN, activeforeground=WHITE,
+            relief="flat", borderwidth=0, cursor="hand2",
+            font=("Segoe UI", 9, "bold"), padx=12, pady=10
+        ).pack(fill="x", padx=13, pady=(18, 10))
 
     def _draw_bar_chart(self, canvas, data):
         """Draw a simple horizontal bar chart using Canvas."""
@@ -249,9 +345,8 @@ class AidLinkApp:
 
     def _mini_request_row(self, parent, r):
         """Small row used in the recent requests preview."""
-        row = tk.Frame(parent, bg=WHITE, highlightthickness=1,
-                       highlightbackground=BORDER)
-        row.pack(fill="x", padx=25, pady=3)
+        row = tk.Frame(parent, bg=WHITE, highlightthickness=0)
+        row.pack(fill="x", padx=18, pady=3)
         tk.Label(row, text=f"#{r['id']}", bg=WHITE, fg=GREY_TEXT,
                  font=FONT_SMALL, width=5).pack(side="left", padx=8)
         tk.Label(row, text=r["category"], bg=WHITE, fg=GREEN_MAIN,
