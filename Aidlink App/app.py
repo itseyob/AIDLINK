@@ -195,9 +195,10 @@ class AidLinkApp:
 
     # ---------- Screen switching ----------
     def _clear_content(self):
-        """Destroy all widgets inside the content area."""
-        for w in self.content.winfo_children():
-            w.destroy()
+        """Clear the current page while keeping the shared website-style top bar."""
+        for widget in self.content.winfo_children():
+            if widget is not getattr(self, "topbar", None):
+                widget.destroy()
 
     def _set_screen(self, name):
         self.current_screen = name
