@@ -114,7 +114,7 @@ def _strip_markdown_fences(text):
     return text.strip()
 
 
-def analyze_request(full_name, category, location, description):
+def analyze_request(full_name, category, location, description, language="English"):
     """
     Analyze an AidLink request using Groq.
 
@@ -144,7 +144,7 @@ def analyze_request(full_name, category, location, description):
         "donors: suggest suitable donor types, not unverified named organizations. "
         "next_steps: give two or three practical, safe next steps. "
         "Do not approve requests, claim anyone is verified, or invent facts. "
-        "Do not add Markdown fences or text outside the JSON object."
+        "Write all human-readable field values in " + language + ". Preserve the category field as exactly Food, Money, or Clothes. " \n        "Do not add Markdown fences or text outside the JSON object."
     )
 
     user_prompt = (
