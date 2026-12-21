@@ -25,3 +25,6 @@ Live AI analysis requires a GROQ_API_KEY environment variable and an internet co
 
 DATA
 The app stores records in aidlink.db in the application folder. Keep this file private and make a backup before moving or reinstalling the app. Use fictional data for classroom demonstrations.
+
+DATABASE BACKUP
+On the Dashboard, choose Back up data and select a location for the database backup file. Store it securely because it contains request and donor information.
