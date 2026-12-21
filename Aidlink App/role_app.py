@@ -11,6 +11,7 @@ import auth
 import database as db
 import ai_service as ai
 import feature_store as features
+import ui_theme
 
 DARK = "#153f32"
 GREEN = "#2e7657"
@@ -65,6 +66,8 @@ class RolePortal:
         self.role = None
         self.language = tk.StringVar(value="English")
         self.user = None
+        self.theme_name = ui_theme.load_theme()
+        self.colors = ui_theme.palette(self.theme_name)
         self._home()
 
     def tr(self, key):
@@ -91,9 +94,42 @@ class RolePortal:
                           side="right", padx=(8, 24), pady=22)
         tk.Label(top, text=self.tr("tag"), bg=DARK, fg=LIME,
                  font=("Segoe UI", 9, "bold")).pack(side="right", padx=20)
+        theme_button = tk.Button(top, text=("☾ Dark" if self.theme_name == "light" else "☀ Light"),
+                                 command=self._toggle_theme, bg="#ffffff", fg=DARK,
+                                 relief="flat", bd=0, padx=12, pady=8,
+                                 font=("Segoe UI", 9, "bold"), cursor="hand2")
+        theme_button.pack(side="right", padx=(0, 12), pady=22)
         body = tk.Frame(shell, bg=BG)
         body.pack(fill="both", expand=True, padx=55, pady=35)
+        self.assistant_button = tk.Button(
+            shell, text="✦", command=self._ai_chat,
+            bg=GREEN, fg=WHITE, activebackground=DARK, activeforeground=WHITE,
+            relief="flat", bd=0, font=("Segoe UI", 21, "bold"), cursor="hand2"
+        )
+        self.assistant_button.place(relx=1.0, rely=1.0, x=-28, y=-28,
+                                    anchor="se", width=58, height=58)
+        self.assistant_button.lift()
         return body
+
+    def _toggle_theme(self):
+        self.theme_name = ui_theme.next_theme(self.theme_name)
+        ui_theme.save_theme(self.theme_name)
+        self.colors = ui_theme.palette(self.theme_name)
+        global DARK, GREEN, LIME, BG, WHITE, TEXT, MUTED
+        DARK = self.colors["sidebar"]
+        GREEN = self.colors["primary"]
+        LIME = self.colors["accent"]
+        BG = self.colors["background"]
+        WHITE = self.colors["surface"]
+        TEXT = self.colors["text"]
+        MUTED = self.colors["muted"]
+        # Rebuild the current screen so every widget receives the new palette.
+        if self.user is None:
+            self._home()
+        elif self.role == "admin":
+            return
+        else:
+            self._workspace()
 
     def button(self, parent, label, command, primary=True):
         return tk.Button(parent, text=label, command=command,
@@ -507,8 +543,8 @@ class RolePortal:
         """Session-only bilingual chat window for the signed-in role."""
         win = tk.Toplevel(self.root)
         win.title("AidLink AI Assistant")
-        win.geometry("760x620")
-        win.minsize(560, 420)
+        win.geometry("420x600+900+180")
+        win.minsize(360, 440)
         win.configure(bg=BG)
         tk.Label(win, text="AidLink AI Assistant", bg=BG, fg=DARK,
                  font=("Segoe UI", 20, "bold")).pack(anchor="w", padx=20, pady=(18, 4))
@@ -534,8 +570,14 @@ class RolePortal:
             transcript.see("end")
 
         greeting = ("ሰላም! በAidLink ላይ እንዴት ልርዳዎት?" if self.language.get() == "Amharic"
-                    else "Hello! Ask me how to use AidLink, manage requests, find donor opportunities, or understand offers.")
+                    else "Hello! I can guide you around AidLink. Try asking how to submit a request, find support, or manage your account.")
         append("AidLink", greeting, "assistant")
+        suggestions = tk.Frame(win, bg=BG)
+        suggestions.pack(fill="x", padx=20, pady=(0, 8))
+        for question in ("How do I use AidLink?", "How do I track my request?", "How can I help someone?"):
+            tk.Button(suggestions, text=question, command=lambda q=question: (entry.delete(0, "end"), entry.insert(0, q), submit()),
+                      bg=WHITE, fg=DARK, relief="flat", bd=0, padx=8, pady=5,
+                      font=("Segoe UI", 8), cursor="hand2").pack(anchor="w", pady=2)
         compose = tk.Frame(win, bg=BG)
         compose.pack(fill="x", padx=20, pady=(0, 18))
         entry = tk.Entry(compose, font=("Segoe UI", 11), relief="solid", bd=1)
