@@ -51,11 +51,29 @@ def init_db():
             date_added TEXT NOT NULL
         )
     """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            full_name TEXT NOT NULL,
+            email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('requester','donor','admin')),
+            preferred_language TEXT NOT NULL DEFAULT 'English',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL
+        )
+    """)
+    donor_columns = {row[1] for row in cur.execute("PRAGMA table_info(donors)").fetchall()}
+    if "user_id" not in donor_columns:
+        cur.execute("ALTER TABLE donors ADD COLUMN user_id INTEGER")
+    request_columns = {row[1] for row in cur.execute("PRAGMA table_info(requests)").fetchall()}
+    if "user_id" not in request_columns:
+        cur.execute("ALTER TABLE requests ADD COLUMN user_id INTEGER")
     conn.commit()
     conn.close()
 
 
-def add_request(full_name, category, location, description):
+def add_request(full_name, category, location, description, user_id=None):
     """Insert a validated request and return its new id."""
     full_name = str(full_name).strip()
     category = str(category).strip()
@@ -74,9 +92,9 @@ def add_request(full_name, category, location, description):
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     cur.execute(
         """INSERT INTO requests
-           (full_name, category, location, description, status, date_submitted)
-           VALUES (?, ?, ?, ?, 'Open', ?)""",
-        (full_name, category, location, description, now),
+           (full_name, category, location, description, status, date_submitted, user_id)
+           VALUES (?, ?, ?, ?, 'Open', ?, ?)""",
+        (full_name, category, location, description, now, user_id),
     )
     conn.commit()
     new_id = cur.lastrowid
@@ -168,7 +186,7 @@ def get_dashboard_stats():
     conn.close()
     return stats
 
-def add_donor(name, organization, location, categories, about="", contact=""):
+def add_donor(name, organization, location, categories, about="", contact="", user_id=None):
     """Create a donor profile after validating its public information."""
     name = str(name).strip()
     organization = str(organization).strip()
@@ -190,10 +208,10 @@ def add_donor(name, organization, location, categories, about="", contact=""):
     cur = conn.cursor()
     cur.execute(
         """INSERT INTO donors
-           (name, organization, location, categories, about, contact, date_added)
-           VALUES (?, ?, ?, ?, ?, ?, ?)""",
+           (name, organization, location, categories, about, contact, date_added, user_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (name, organization, location, ", ".join(sorted(selected)), about, contact,
-         datetime.now().strftime("%Y-%m-%d %H:%M"))
+         datetime.now().strftime("%Y-%m-%d %H:%M"), user_id)
     )
     conn.commit()
     donor_id = cur.lastrowid
@@ -257,3 +275,71 @@ def get_matching_donors(request_id):
         })
 
     return sorted(matches, key=lambda item: (-item["match_score"], item["name"].casefold()))
+
+
+def get_user_by_email(email):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    row = conn.execute("SELECT * FROM users WHERE email = ? COLLATE NOCASE", (str(email).strip(),)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def create_user(full_name, email, password_hash, role, preferred_language="English"):
+    if role not in ("requester", "donor", "admin"):
+        raise ValueError("Invalid account role.")
+    conn = get_connection()
+    try:
+        cur = conn.execute(
+            """INSERT INTO users (full_name, email, password_hash, role, preferred_language, created_at)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (full_name.strip(), email.strip().lower(), password_hash, role,
+             preferred_language if preferred_language in ("English", "Amharic") else "English",
+             datetime.now().strftime("%Y-%m-%d %H:%M"))
+        )
+        conn.commit()
+        return cur.lastrowid
+    finally:
+        conn.close()
+
+
+def count_admin_users():
+    conn = get_connection()
+    count = conn.execute("SELECT COUNT(*) FROM users WHERE role='admin'").fetchone()[0]
+    conn.close()
+    return count
+
+
+def get_user_requests(user_id):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute("SELECT * FROM requests WHERE user_id=? ORDER BY id DESC", (user_id,)).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def get_donor_by_user(user_id):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    row = conn.execute("SELECT * FROM donors WHERE user_id=? ORDER BY id DESC LIMIT 1", (user_id,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def get_open_requests_for_donor(user_id):
+    donor = get_donor_by_user(user_id)
+    if not donor:
+        return []
+    supported = {x.strip().casefold() for x in donor.get("categories", "").split(",")}
+    location = (donor.get("location") or "").strip().casefold()
+    matches = []
+    for request in get_all_requests():
+        if request.get("status") != "Open" or request.get("category", "").casefold() not in supported:
+            continue
+        request_location = (request.get("location") or "").strip().casefold()
+        same_area = bool(location and request_location and
+                         (location in request_location or request_location in location))
+        matches.append({**request, "match_score": 100 if same_area else 70,
+                        "match_reason": "Same location and supported category." if same_area
+                        else "Supported category; confirm location and availability."})
+    return sorted(matches, key=lambda row: (-row["match_score"], row["id"]))
