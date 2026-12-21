@@ -140,6 +140,7 @@ class AidLinkApp:
             ("♧   Donor network", self.show_donors),
             ("＋   Ask for help", self.show_submit),
             ("✧   AI Assist", self.show_ai_assist),
+            ("☏   AI Chatbot", self.show_chatbot),
             ("ⓘ   About", self.show_about),
             ("◎   Campaigns", self.show_campaigns),
             ("▤   Analytics", self.show_analytics),
@@ -1243,6 +1244,87 @@ class AidLinkApp:
             daemon=True
         ).start()
     
+
+    def show_chatbot(self):
+        """Open the administrator's bilingual AidLink chat assistant."""
+        win = tk.Toplevel(self.root)
+        win.title("AidLink AI Assistant")
+        win.geometry("760x620")
+        win.minsize(560, 420)
+        win.configure(bg=GREY_BG)
+        tk.Label(win, text="AidLink AI Assistant", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", padx=20, pady=(18, 4))
+        mode = "Demo mode: local guidance only" if ai.is_demo_mode() else "AI service configured; human review is still required"
+        tk.Label(win, text=mode, bg=GREY_BG, fg=GREY_TEXT,
+                 font=FONT_SMALL).pack(anchor="w", padx=20, pady=(0, 12))
+        transcript = tk.Text(win, wrap="word", state="disabled", font=FONT_BODY,
+                             bg=WHITE, fg=INK, padx=14, pady=12)
+        scroll = ttk.Scrollbar(win, orient="vertical", command=transcript.yview)
+        transcript.configure(yscrollcommand=scroll.set)
+        transcript.pack(side="left", fill="both", expand=True, padx=(20, 0), pady=(0, 12))
+        scroll.pack(side="left", fill="y", pady=(0, 12))
+        transcript.tag_configure("speaker", foreground=GREEN_DARK, font=("Segoe UI", 10, "bold"))
+        history = []
+        busy = {"value": False}
+        compose = tk.Frame(win, bg=GREY_BG)
+        compose.pack(fill="x", padx=20, pady=(0, 18))
+        entry = tk.Entry(compose, font=FONT_BODY, relief="solid", bd=1)
+        entry.pack(side="left", fill="x", expand=True, ipady=10, padx=(0, 8))
+        send = tk.Button(compose, text="Send", bg=GREEN_MAIN, fg=WHITE, relief="flat",
+                         padx=20, pady=10, font=("Segoe UI", 10, "bold"))
+        send.pack(side="right")
+
+        def append(speaker, message):
+            if not win.winfo_exists():
+                return
+            transcript.configure(state="normal")
+            transcript.insert("end", speaker + "\\n", "speaker")
+            transcript.insert("end", message + "\\n\\n")
+            transcript.configure(state="disabled")
+            transcript.see("end")
+
+        append("AidLink", "Hello. I can help explain admin tools, request review, reports, campaigns, and safe AidLink workflows.")
+
+        def submit(event=None):
+            prompt = entry.get().strip()
+            if not prompt or busy["value"]:
+                return "break"
+            entry.delete(0, "end")
+            busy["value"] = True
+            send.configure(state="disabled", text="...")
+            append("You", prompt)
+            previous = list(history)
+            def worker():
+                try:
+                    result = ai.chat_reply(prompt, previous, "admin", "English")
+                    answer = result["reply"]
+                    demo = result.get("_demo", False)
+                    def finish():
+                        if not win.winfo_exists():
+                            return
+                        append("AidLink" + (" · Demo" if demo else ""), answer)
+                        history.extend([{"role": "user", "content": prompt},
+                                        {"role": "assistant", "content": answer}])
+                        del history[:-20]
+                        busy["value"] = False
+                        send.configure(state="normal", text="Send")
+                    win.after(0, finish)
+                except Exception as exc:
+                    error = str(exc)
+                    def fail():
+                        if not win.winfo_exists():
+                            return
+                        append("AidLink", error)
+                        busy["value"] = False
+                        send.configure(state="normal", text="Send")
+                    win.after(0, fail)
+            threading.Thread(target=worker, daemon=True).start()
+            return "break"
+
+        send.configure(command=submit)
+        entry.bind("<Return>", submit)
+        entry.focus_set()
+
     def show_about(self):
         """Show application information and the supported assistance categories."""
         self._set_screen("about")
