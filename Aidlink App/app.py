@@ -21,6 +21,7 @@ import database as db
 import ai_service as ai
 import reports
 import feature_store as features
+import feature_store as features
 
 # ---------- Color palette (green & white) ----------
 # AidLink web-version visual system, translated into native Tkinter styles.
