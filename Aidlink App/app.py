@@ -20,6 +20,7 @@ from tkinter import ttk, messagebox, filedialog
 import database as db
 import ai_service as ai
 import reports
+import feature_store as features
 
 # ---------- Color palette (green & white) ----------
 # AidLink web-version visual system, translated into native Tkinter styles.
@@ -56,6 +57,7 @@ class AidLinkApp:
         self.root.configure(bg=GREY_BG)
 
         db.init_db()
+        features.init_features()
 
         self.current_screen = None
         self.selected_request_id = None
@@ -531,7 +533,7 @@ class AidLinkApp:
         tk.Label(inner, text="Status", bg=WHITE, fg=GREY_TEXT,
                  font=FONT_SMALL).pack(side="left", padx=(0, 4))
         self.cmb_filter_status = ttk.Combobox(
-            inner, values=["All", "Open", "Completed"],
+            inner, values=["All", "Open", "Under Review", "Approved", "Matched", "Completed", "Rejected"],
             state="readonly", width=10, font=FONT_BODY
         )
         self.cmb_filter_status.set("All")
@@ -771,7 +773,7 @@ class AidLinkApp:
             return
         if not messagebox.askyesno("Confirm", f"Mark this request as {status}?"):
             return
-        db.update_status(self.selected_request_id, status)
+        features.set_request_status(self.selected_request_id, status, note='Updated by administrator')
         self._load_requests_table()
         messagebox.showinfo("Updated", f"Request marked as {status}.")
 
