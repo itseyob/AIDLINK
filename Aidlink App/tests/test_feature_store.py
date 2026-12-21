@@ -18,15 +18,54 @@ class FeatureStoreTests(unittest.TestCase):
         feature_store.DB_FILE = self.path
         conn = sqlite3.connect(self.path)
         conn.executescript("""
-        CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT, role TEXT);
-        CREATE TABLE donors (id INTEGER PRIMARY KEY, name TEXT, categories TEXT);
-        CREATE TABLE requests (
-          id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT,
-          category TEXT, location TEXT, description TEXT, date_submitted TEXT
+        -- Mirror database.init_db() after its additive user_id migrations.
+        CREATE TABLE users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          full_name TEXT NOT NULL,
+          email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          password_hash TEXT NOT NULL,
+          role TEXT NOT NULL CHECK(role IN ('requester','donor','admin')),
+          preferred_language TEXT NOT NULL DEFAULT 'English',
+          is_active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL
         );
-        INSERT INTO users VALUES (1, 'Requester');
-        INSERT INTO users VALUES (2, 'Donor');
-        INSERT INTO requests VALUES (1, 1, 'Open', 'Food', 'Addis Ababa', 'Needs food', 'today');
+        CREATE TABLE donors (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          organization TEXT,
+          location TEXT,
+          categories TEXT NOT NULL,
+          about TEXT,
+          contact TEXT,
+          date_added TEXT NOT NULL,
+          user_id INTEGER
+        );
+        CREATE TABLE requests (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          full_name TEXT NOT NULL,
+          category TEXT NOT NULL,
+          location TEXT NOT NULL,
+          description TEXT NOT NULL,
+          status TEXT NOT NULL DEFAULT 'Open',
+          date_submitted TEXT NOT NULL,
+          ai_summary TEXT,
+          ai_category TEXT,
+          ai_missing_info TEXT,
+          ai_donors TEXT,
+          ai_next_steps TEXT,
+          user_id INTEGER
+        );
+        INSERT INTO users
+          (id, full_name, email, password_hash, role, created_at)
+          VALUES
+          (1, 'Requester', 'requester@example.test', 'test-hash', 'requester', 'today'),
+          (2, 'Donor', 'donor@example.test', 'test-hash', 'donor', 'today');
+        INSERT INTO donors
+          (id, name, organization, location, categories, date_added, user_id)
+          VALUES (1, 'Donor', '', 'Addis Ababa', 'Food', 'today', 2);
+        INSERT INTO requests
+          (id, full_name, category, location, description, status, date_submitted, user_id)
+          VALUES (1, 'Requester', 'Food', 'Addis Ababa', 'Needs food', 'Open', 'today', 1);
         """)
         conn.commit()
         conn.close()
