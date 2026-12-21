@@ -15,10 +15,11 @@ import threading
 import os
 import csv
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog
 
 import database as db
 import ai_service as ai
+import reports
 
 # ---------- Color palette (green & white) ----------
 # AidLink web-version visual system, translated into native Tkinter styles.
@@ -247,6 +248,7 @@ class AidLinkApp:
             ("TOTAL REQUESTS", stats["total"], "Community needs"),
             ("OPEN REQUESTS", stats["open"], "Looking for support"),
             ("COMPLETED", stats["completed"], "Help delivered"),
+            ("DONORS", stats["donors"], "Registered helpers"),
         ]
         for col, (label, value, note) in enumerate(stat_cards):
             card = tk.Frame(
@@ -525,6 +527,10 @@ class AidLinkApp:
                   bg="#eceff1", fg="#37474f", font=("Segoe UI", 9, "bold"),
                   relief="flat", padx=10, pady=5, cursor="hand2",
                   borderwidth=0).pack(side="left", padx=(6, 0))
+        tk.Button(inner, text="📄 Export PDF", command=self._export_pdf,
+                  bg=MINT, fg=GREEN_DARK, font=("Segoe UI", 9, "bold"),
+                  relief="flat", padx=10, pady=5, cursor="hand2",
+                  borderwidth=0).pack(side="left", padx=(6, 0))
 
         # Table card
         table_frame = tk.Frame(self.content, bg=WHITE,
@@ -677,8 +683,61 @@ class AidLinkApp:
                  font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=25)
         tk.Label(panel, text=request["description"], bg=WHITE, fg=INK, font=FONT_BODY,
                  wraplength=600, justify="left", anchor="nw").pack(fill="both", expand=True, padx=25, pady=(8, 20))
-        tk.Button(panel, text="Close", command=win.destroy, bg=GREEN_DARK, fg=WHITE,
-                  relief="flat", borderwidth=0, padx=18, pady=9, cursor="hand2").pack(anchor="e", padx=25, pady=(0, 22))
+        actions = tk.Frame(panel, bg=WHITE)
+        actions.pack(fill="x", padx=25, pady=(0, 22))
+        tk.Button(actions, text="Find matching donors",
+                  command=lambda rid=request["id"]: self.show_matching_donors(rid),
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", borderwidth=0,
+                  padx=16, pady=9, cursor="hand2").pack(side="left")
+        tk.Button(actions, text="Close", command=win.destroy, bg=GREEN_DARK, fg=WHITE,
+                  relief="flat", borderwidth=0, padx=18, pady=9, cursor="hand2").pack(side="right")
+
+    def show_matching_donors(self, request_id):
+        """Display registered donors whose categories match a request."""
+        request = db.get_request(request_id)
+        if not request:
+            messagebox.showerror("Request not found", "This request is no longer available.")
+            return
+
+        matches = db.get_matching_donors(request_id)
+        win = tk.Toplevel(self.root)
+        win.title(f"AidLink | Donor matches for request #{request_id}")
+        win.configure(bg=GREY_BG)
+        win.geometry("700x520")
+        win.minsize(560, 400)
+
+        tk.Label(win, text="SMART DONOR MATCHING", bg=GREY_BG, fg=GREEN_MAIN,
+                 font=("Segoe UI", 8, "bold")).pack(anchor="w", padx=24, pady=(22, 3))
+        tk.Label(win, text=f"Matching helpers for {request['category']}",
+                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=24)
+        tk.Label(win, text=f"Request location: {request['location']}",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=24, pady=(4, 14))
+
+        body = tk.Frame(win, bg=GREY_BG)
+        body.pack(fill="both", expand=True, padx=24, pady=(0, 18))
+        if not matches:
+            panel = tk.Frame(body, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+            panel.pack(fill="x", pady=8)
+            tk.Label(panel, text="No matching donors yet", bg=WHITE, fg=GREEN_DARK,
+                     font=FONT_H2).pack(anchor="w", padx=20, pady=(18, 5))
+            tk.Label(panel, text="Register donors who support this category, then check again.",
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=20, pady=(0, 18))
+        else:
+            for donor in matches:
+                panel = tk.Frame(body, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+                panel.pack(fill="x", pady=6)
+                tk.Label(panel, text=donor["organization"] or donor["name"],
+                         bg=WHITE, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=18, pady=(13, 2))
+                tk.Label(panel, text=f"{donor['name']}  ·  {donor['location'] or 'Location not listed'}",
+                         bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=18)
+                tk.Label(panel, text=donor["categories"], bg=WHITE, fg=GREEN_MAIN,
+                         font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(6, 2))
+                tk.Label(panel, text=f"{donor['match_score']}% category/location fit  ·  {donor['match_reason']}",
+                         bg=WHITE, fg=INK, font=FONT_BODY, wraplength=620,
+                         justify="left").pack(anchor="w", padx=18, pady=(0, 13))
+
+        tk.Label(win, text="Matching is a suggestion only. Confirm availability and details directly.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=24, pady=(0, 18))
 
     def _set_status(self, status):
         """Change status with confirmation."""
@@ -700,6 +759,22 @@ class AidLinkApp:
             db.delete_request(self.selected_request_id)
             self.selected_request_id = None
             self._load_requests_table()
+
+    def _export_pdf(self):
+        """Export all requests to a formatted PDF report."""
+        path = filedialog.asksaveasfilename(
+            title="Save AidLink report",
+            defaultextension=".pdf",
+            initialfile="aidlink_requests_report.pdf",
+            filetypes=[("PDF document", "*.pdf")]
+        )
+        if not path:
+            return
+        try:
+            reports.export_requests_pdf(path, db.get_all_requests(), db.get_all_donors())
+            messagebox.showinfo("PDF created", f"Report saved successfully:\\n{path}")
+        except Exception as error:
+            messagebox.showerror("PDF export failed", str(error))
 
     def _export_csv(self):
         """Export all requests to a CSV file."""
