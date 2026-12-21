@@ -18,7 +18,8 @@ class FeatureStoreTests(unittest.TestCase):
         feature_store.DB_FILE = self.path
         conn = sqlite3.connect(self.path)
         conn.executescript("""
-        CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT);
+        CREATE TABLE users (id INTEGER PRIMARY KEY, full_name TEXT, role TEXT);
+        CREATE TABLE donors (id INTEGER PRIMARY KEY, name TEXT, categories TEXT);
         CREATE TABLE requests (
           id INTEGER PRIMARY KEY, user_id INTEGER, status TEXT,
           category TEXT, location TEXT, description TEXT, date_submitted TEXT
