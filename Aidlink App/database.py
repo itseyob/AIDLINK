@@ -447,6 +447,10 @@ def set_user_active_for_admin(user_id, is_active, acting_admin_id):
     if int(user_id) == int(acting_admin_id):
         raise ValueError("You cannot deactivate your own signed-in administrator account.")
     conn = get_connection()
+    actor = conn.execute("SELECT role,is_active FROM users WHERE id=?", (acting_admin_id,)).fetchone()
+    if not actor or actor[0] != "admin" or not actor[1]:
+        conn.close()
+        raise PermissionError("An active administrator account is required.")
     row = conn.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
     if not row:
         conn.close()
