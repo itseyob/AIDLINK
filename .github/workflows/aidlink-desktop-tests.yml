@@ -1,0 +1,27 @@
+name: AidLink desktop service tests
+
+on:
+  push:
+    branches: [aidlink-upgrades]
+    paths:
+      - "Aidlink App/**"
+      - ".github/workflows/aidlink-desktop-tests.yml"
+  pull_request:
+    branches: [aidlink-upgrades]
+    paths:
+      - "Aidlink App/**"
+      - ".github/workflows/aidlink-desktop-tests.yml"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run AidLink feature service tests
+        working-directory: "Aidlink App"
+        run: python -m unittest discover -s tests -v
