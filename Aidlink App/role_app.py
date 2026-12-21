@@ -5,7 +5,7 @@ Requester and donor workspaces use account-owned records and role-specific scree
 """
 import tkinter as tk
 import threading
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, scrolledtext
 
 import auth
 import database as db
@@ -32,7 +32,7 @@ WORDS = {
         "profile": "Save donor profile", "category": "Category",
         "location": "Location", "description": "Describe the support needed",
         "logout": "Sign out", "ai": "AI request helper", "analyze": "Improve my description",
-        "empty": "No records yet.", "about": "AI suggestions are advisory. People must review them."
+        "empty": "No records yet.", "about": "AI suggestions are advisory. People must review them.", "chatbot": "Chat with AidLink AI"
     },
     "Amharic": {
         "tag": "የማህበረሰብ ድጋፍ መድረክ", "headline": "ስንተባበር ማህበረሰባችን ይጠናከራል።",
@@ -45,7 +45,7 @@ WORDS = {
         "profile": "የለጋሽ መገለጫ አስቀምጥ", "category": "ምድብ",
         "location": "አካባቢ", "description": "የሚፈለገውን ድጋፍ ይግለጹ",
         "logout": "ውጣ", "ai": "የAI የጥያቄ እገዛ", "analyze": "ጽሑፌን አሻሽል",
-        "empty": "ገና መዝገብ የለም።", "about": "የAI ምክሮች ለመመሪያ ብቻ ናቸው። ሰው መከለስ አለበት።"
+        "empty": "ገና መዝገብ የለም።", "about": "የAI ምክሮች ለመመሪያ ብቻ ናቸው። ሰው መከለስ አለበት።", "chatbot": "ከAidLink AI ጋር ይወያዩ"
     }
 }
 
@@ -210,6 +210,7 @@ class RolePortal:
         else:
             self.button(actions, self.tr("profile"), self._donor_form).pack(side="left", padx=(0, 10))
             self.button(actions, self.tr("opportunities"), self._donor_opportunities, False).pack(side="left")
+        self.button(body, self.tr("chatbot"), self._ai_chat).pack(anchor="w", pady=8)
         self.button(body, "Notifications", self._notifications, False).pack(anchor="w", pady=8)
         self.button(body, "Community campaigns", self._campaigns, False).pack(anchor="w", pady=8)
         if self.role == "donor":
@@ -455,6 +456,91 @@ class RolePortal:
                 dialog.destroy(); self._campaigns()
             except Exception as exc: messagebox.showerror("Campaign", str(exc))
         self.button(dialog, "Save campaign", save).pack(pady=16)
+
+
+    def _ai_chat(self):
+        """Session-only bilingual chat window for the signed-in role."""
+        win = tk.Toplevel(self.root)
+        win.title("AidLink AI Assistant")
+        win.geometry("760x620")
+        win.minsize(560, 420)
+        win.configure(bg=BG)
+        tk.Label(win, text="AidLink AI Assistant", bg=BG, fg=DARK,
+                 font=("Segoe UI", 20, "bold")).pack(anchor="w", padx=20, pady=(18, 4))
+        mode = "Demo mode: local guidance only" if ai.is_demo_mode() else "AI service configured; human review is still required"
+        tk.Label(win, text=mode, bg=BG, fg=MUTED,
+                 font=("Segoe UI", 9)).pack(anchor="w", padx=20, pady=(0, 12))
+        transcript = scrolledtext.ScrolledText(win, wrap="word", state="disabled",
+                                                font=("Segoe UI", 10), bg=WHITE,
+                                                fg=TEXT, padx=14, pady=12)
+        transcript.pack(fill="both", expand=True, padx=20, pady=(0, 12))
+        transcript.tag_configure("user", foreground=DARK, font=("Segoe UI", 10, "bold"))
+        transcript.tag_configure("assistant", foreground=GREEN, font=("Segoe UI", 10, "bold"))
+        history = []
+        busy = {"value": False}
+
+        def append(label, message, tag):
+            if not win.winfo_exists():
+                return
+            transcript.configure(state="normal")
+            transcript.insert("end", label + "\\n", tag)
+            transcript.insert("end", message + "\\n\\n")
+            transcript.configure(state="disabled")
+            transcript.see("end")
+
+        greeting = ("ሰላም! በAidLink ላይ እንዴት ልርዳዎት?" if self.language.get() == "Amharic"
+                    else "Hello! Ask me how to use AidLink, manage requests, find donor opportunities, or understand offers.")
+        append("AidLink", greeting, "assistant")
+        compose = tk.Frame(win, bg=BG)
+        compose.pack(fill="x", padx=20, pady=(0, 18))
+        entry = tk.Entry(compose, font=("Segoe UI", 11), relief="solid", bd=1)
+        entry.pack(side="left", fill="x", expand=True, ipady=10, padx=(0, 8))
+        send = tk.Button(compose, text="Send", bg=GREEN, fg=WHITE, relief="flat",
+                         padx=20, pady=10, font=("Segoe UI", 10, "bold"))
+        send.pack(side="right")
+
+        def submit(event=None):
+            prompt = entry.get().strip()
+            if not prompt or busy["value"]:
+                return "break"
+            entry.delete(0, "end")
+            busy["value"] = True
+            send.configure(state="disabled", text="...")
+            append("You", prompt, "user")
+            previous = list(history)
+            role, language = self.role, self.language.get()
+
+            def worker():
+                try:
+                    result = ai.chat_reply(prompt, previous, role, language)
+                    answer = result["reply"]
+                    demo = result.get("_demo", False)
+                    def finish():
+                        if not win.winfo_exists():
+                            return
+                        append("AidLink" + (" · Demo" if demo else ""), answer, "assistant")
+                        history.extend([{"role": "user", "content": prompt},
+                                        {"role": "assistant", "content": answer}])
+                        del history[:-20]
+                        busy["value"] = False
+                        send.configure(state="normal", text="Send")
+                        entry.focus_set()
+                    win.after(0, finish)
+                except Exception as exc:
+                    error = str(exc)
+                    def fail():
+                        if not win.winfo_exists():
+                            return
+                        append("AidLink", error, "assistant")
+                        busy["value"] = False
+                        send.configure(state="normal", text="Send")
+                    win.after(0, fail)
+            threading.Thread(target=worker, daemon=True).start()
+            return "break"
+
+        send.configure(command=submit)
+        entry.bind("<Return>", submit)
+        entry.focus_set()
 
 
 def start(root):
