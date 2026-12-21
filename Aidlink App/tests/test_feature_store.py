@@ -47,6 +47,23 @@ class FeatureStoreTests(unittest.TestCase):
         self.assertEqual(feature_store.contributions_for(2)[0]["request_id"], 1)
         self.assertEqual(len(feature_store.notifications_for(1)), 1)
 
+    def test_requester_can_review_only_their_own_offer(self):
+        offer_id = feature_store.add_contribution(2, 1, "Food", "Food parcel")
+        feature_store.review_contribution(offer_id, 1, "Accepted")
+        self.assertEqual(feature_store.contributions_for(2)[0]["status"], "Accepted")
+        self.assertEqual(len(feature_store.notifications_for(2)), 1)
+
+    def test_other_requester_cannot_review_offer(self):
+        offer_id = feature_store.add_contribution(2, 1, "Food", "Food parcel")
+        with self.assertRaises(ValueError):
+            feature_store.review_contribution(offer_id, 99, "Accepted")
+
+    def test_offer_cannot_be_reviewed_twice(self):
+        offer_id = feature_store.add_contribution(2, 1, "Food", "Food parcel")
+        feature_store.review_contribution(offer_id, 1, "Declined")
+        with self.assertRaises(ValueError):
+            feature_store.review_contribution(offer_id, 1, "Accepted")
+
     def test_campaign_and_analytics(self):
         feature_store.create_campaign("Food drive", "Food", "Addis Ababa",
                                       "Community food support campaign", 100, 9)
