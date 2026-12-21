@@ -47,3 +47,24 @@ Request data is stored locally in `aidlink.db`. Keep this database private and d
 - Ctrl+N: New request
 - Ctrl+R: Refresh current screen
 - Ctrl+Q: Quit
+
+- Smart donor matching by support category and location similarity
+- Dashboard donor count
+- Formatted PDF request and donor summary report
+- Donor registration and profile directory
+
+## Exporting a PDF report
+
+Open **Find requests** and select **Export PDF**. Choose where to save the report. The report contains request details and a donor directory summary. It does not include private API credentials.
+
+## Classroom demo guide
+
+1. Start with the Dashboard and explain the request and donor totals.
+2. Submit a sample Food, Money, or Clothes request.
+3. Open Find requests and show search, filters, and request status controls.
+4. Open a request by double-clicking its row, then choose Find matching donors.
+5. Open Donor network and register a sample donor if the list is empty.
+6. Open AI Assist and analyze the sample request.
+7. Export a PDF report and show the saved file.
+
+Use fictional sample contact information for classroom demonstrations. Do not enter sensitive personal details.
