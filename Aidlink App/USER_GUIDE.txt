@@ -1,0 +1,27 @@
+AIDLINK DESKTOP APP - QUICK USER GUIDE
+======================================
+
+START THE APP
+1. Install Python 3.10 or newer.
+2. Open Command Prompt in the Aidlink App folder.
+3. Run: python -m pip install -r requirements.txt
+4. Run: python app.py
+
+MAIN SCREENS
+Dashboard: Shows total requests, open requests, completed requests, and registered donors.
+Ask for help: Saves a request under Food, Money, or Clothes.
+Find requests: Search and filter requests. Select a row to mark it completed, reopen it, or delete it.
+Request details: Double-click a request row to read its details and find suitable registered donors.
+Donor network: Register people, organizations, or businesses willing to help.
+AI Assist: Select a request and ask the AI to summarize it, identify missing information, suggest donor types, and recommend next steps.
+PDF report: In Find requests, choose Export PDF to save a report of requests and registered donors.
+CSV report: In Find requests, choose Export CSV to save request data in spreadsheet format.
+
+SMART MATCHING
+AidLink first checks whether a donor supports the request category. It then gives a higher ranking to donors whose saved location resembles the request location. A match is only a suggestion. Confirm donor availability, contact details, and suitability before arranging help.
+
+AI AND API KEY
+Live AI analysis requires a GROQ_API_KEY environment variable and an internet connection. Never share the key in source files, screenshots, or email. If the key is unavailable, AidLink uses demo responses.
+
+DATA
+The app stores records in aidlink.db in the application folder. Keep this file private and make a backup before moving or reinstalling the app. Use fictional data for classroom demonstrations.
