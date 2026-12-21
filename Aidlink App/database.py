@@ -206,15 +206,29 @@ def add_donor(name, organization, location, categories, about="", contact="", us
         raise ValueError("About text must be 1,200 characters or fewer.")
     conn = get_connection()
     cur = conn.cursor()
-    cur.execute(
-        """INSERT INTO donors
-           (name, organization, location, categories, about, contact, date_added, user_id)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (name, organization, location, ", ".join(sorted(selected)), about, contact,
-         datetime.now().strftime("%Y-%m-%d %H:%M"), user_id)
-    )
+    values = (name, organization, location, ", ".join(sorted(selected)), about, contact)
+    if user_id is not None:
+        existing = cur.execute(
+            "SELECT id FROM donors WHERE user_id=? ORDER BY id DESC LIMIT 1", (user_id,)
+        ).fetchone()
+    else:
+        existing = None
+    if existing:
+        donor_id = existing[0]
+        cur.execute(
+            """UPDATE donors SET name=?, organization=?, location=?, categories=?,
+               about=?, contact=? WHERE id=? AND user_id=?""",
+            values + (donor_id, user_id)
+        )
+    else:
+        cur.execute(
+            """INSERT INTO donors
+               (name, organization, location, categories, about, contact, date_added, user_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            values + (datetime.now().strftime("%Y-%m-%d %H:%M"), user_id)
+        )
+        donor_id = cur.lastrowid
     conn.commit()
-    donor_id = cur.lastrowid
     conn.close()
     return donor_id
 
