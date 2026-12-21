@@ -209,5 +209,75 @@ def analyze_request(full_name, category, location, description, language="Englis
         return _demo_analysis(
             description,
             category,
-            error=str(e)
+            error=str(e),
+            language=language
         )
+
+
+
+def chat_reply(message, history=None, role="requester", language="English"):
+    """Return a role-aware AidLink chat response; fallback is clearly marked."""
+    message = str(message or "").strip()
+    if not message:
+        raise ValueError("Please enter a message.")
+    if len(message) > 3000:
+        raise ValueError("Please keep each message under 3,000 characters.")
+
+    language = "Amharic" if str(language).strip().lower() == "amharic" else "English"
+    role = role if role in {"requester", "donor", "admin"} else "requester"
+    client = _client_or_none()
+
+    if client is None:
+        if language == "Amharic":
+            reply = (
+                "እኔ AidLink ረዳት ነኝ። የድጋፍ ጥያቄ ለማቅረብ ወይም ለመከታተል "
+                "ከሆነ የጠያቂ መለያዎን ይጠቀሙ። ለመርዳት ከሆነ የለጋሽ መገለጫ "
+                "ያስቀምጡና ተስማሚ ጥያቄዎችን ይመልከቱ። የAI ምክሮች ሰው ማረጋገጥ "
+                "ይፈልጋሉ። ይህ የአካባቢያዊ ማሳያ ምላሽ ነው፤ የቀጥታ AI አገልግሎት አልተገናኘም።"
+            )
+        else:
+            reply = (
+                "I'm AidLink Assistant. Requesters can create and track their own assistance "
+                "requests, then review donor offers. Donors can save a profile, browse matching "
+                "open requests, and send an offer. Administrators manage community records and "
+                "reports. AI suggestions are advisory and must be reviewed by a person. "
+                "This is a local demo reply because the live AI service is not configured."
+            )
+        return {"reply": reply, "_demo": True}
+
+    system_prompt = (
+        "You are AidLink Assistant inside a community assistance desktop app. "
+        "The signed-in user's role is " + role + ". Respond in " + language + ". "
+        "Give clear, practical guidance about AidLink requests, donors, offers, campaigns, "
+        "notifications, reports, and safe use of the app. Do not claim to access the database, "
+        "verify identities, approve requests, transfer money, or perform actions. "
+        "Never ask for passwords, private home addresses, bank details, or sensitive identity data. "
+        "Encourage users to share only approximate locations. AI advice is not an approval."
+    )
+    messages = [{"role": "system", "content": system_prompt}]
+    for item in (history or [])[-10:]:
+        if not isinstance(item, dict) or item.get("role") not in {"user", "assistant"}:
+            continue
+        content = str(item.get("content") or "").strip()[:3000]
+        if content:
+            messages.append({"role": item["role"], "content": content})
+    messages.append({"role": "user", "content": message})
+
+    try:
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=messages,
+            temperature=0.4,
+            max_tokens=700,
+        )
+        answer = (response.choices[0].message.content or "").strip()
+        if not answer:
+            raise ValueError("The AI returned an empty response.")
+        return {"reply": answer[:6000], "_demo": False}
+    except Exception:
+        fallback = chat_reply(message, history=None, role=role, language=language) if False else None
+        if language == "Amharic":
+            answer = "የቀጥታ AI አገልግሎት አሁን አልተገኘም። እባክዎ በኋላ ይሞክሩ፤ በዚህ ጊዜ የAidLink መደበኛ የጥያቄ፣ የለጋሽ እና የማሳወቂያ ገጾችን መጠቀም ይችላሉ።"
+        else:
+            answer = "The live AI service is temporarily unavailable. Please try again later. You can still use AidLink's normal request, donor, offer, and notification screens."
+        return {"reply": answer, "_demo": True}
