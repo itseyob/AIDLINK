@@ -1,0 +1,289 @@
+"""Role-based entry point for AidLink desktop.
+
+The existing administrator workspace is reused after an authenticated admin login.
+Requester and donor workspaces use account-owned records and role-specific screens.
+"""
+import tkinter as tk
+from tkinter import ttk, messagebox
+
+import auth
+import database as db
+import ai_service as ai
+
+DARK = "#153f32"
+GREEN = "#2e7657"
+LIME = "#d5e9a7"
+BG = "#f7f7f1"
+WHITE = "#ffffff"
+TEXT = "#1d2b25"
+MUTED = "#718078"
+
+WORDS = {
+    "English": {
+        "tag": "COMMUNITY SUPPORT PLATFORM", "headline": "When we connect, communities grow.",
+        "choose": "Choose how you want to use AidLink", "requester": "I need support",
+        "donor": "I want to help", "admin": "Administrator", "login": "Sign in",
+        "register": "Create account", "name": "Full name", "email": "Email",
+        "password": "Password", "language": "AI language", "submit": "Continue",
+        "back": "Back", "welcome": "Welcome", "new_request": "Create a request",
+        "my_requests": "My requests", "opportunities": "Matching opportunities",
+        "profile": "Save donor profile", "category": "Category",
+        "location": "Location", "description": "Describe the support needed",
+        "logout": "Sign out", "ai": "AI request helper", "analyze": "Improve my description",
+        "empty": "No records yet.", "about": "AI suggestions are advisory. People must review them."
+    },
+    "Amharic": {
+        "tag": "የማህበረሰብ ድጋፍ መድረክ", "headline": "ስንተባበር ማህበረሰባችን ይጠናከራል።",
+        "choose": "AidLinkን እንዴት መጠቀም ይፈልጋሉ?", "requester": "ድጋፍ እፈልጋለሁ",
+        "donor": "መርዳት እፈልጋለሁ", "admin": "አስተዳዳሪ", "login": "ግባ",
+        "register": "መለያ ፍጠር", "name": "ሙሉ ስም", "email": "ኢሜይል",
+        "password": "የይለፍ ቃል", "language": "የAI ቋንቋ", "submit": "ቀጥል",
+        "back": "ተመለስ", "welcome": "እንኳን ደህና መጡ", "new_request": "የድጋፍ ጥያቄ ፍጠር",
+        "my_requests": "የእኔ ጥያቄዎች", "opportunities": "የሚስማሙ የእርዳታ እድሎች",
+        "profile": "የለጋሽ መገለጫ አስቀምጥ", "category": "ምድብ",
+        "location": "አካባቢ", "description": "የሚፈለገውን ድጋፍ ይግለጹ",
+        "logout": "ውጣ", "ai": "የAI የጥያቄ እገዛ", "analyze": "ጽሑፌን አሻሽል",
+        "empty": "ገና መዝገብ የለም።", "about": "የAI ምክሮች ለመመሪያ ብቻ ናቸው። ሰው መከለስ አለበት።"
+    }
+}
+
+
+class RolePortal:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("AidLink | Community Support")
+        try:
+            self.root.state("zoomed")
+        except tk.TclError:
+            pass
+        self.root.minsize(900, 620)
+        self.root.configure(bg=BG)
+        db.init_db()
+        self.role = None
+        self.language = tk.StringVar(value="English")
+        self.user = None
+        self._home()
+
+    def tr(self, key):
+        return WORDS[self.language.get()].get(key, WORDS["English"].get(key, key))
+
+    def clear(self):
+        for child in self.root.winfo_children():
+            child.destroy()
+
+    def frame(self):
+        self.clear()
+        shell = tk.Frame(self.root, bg=BG)
+        shell.pack(fill="both", expand=True)
+        top = tk.Frame(shell, bg=DARK, height=90)
+        top.pack(fill="x")
+        top.pack_propagate(False)
+        tk.Label(top, text="A  AidLink", bg=DARK, fg=WHITE,
+                 font=("Segoe UI", 24, "bold")).pack(side="left", padx=35, pady=22)
+        tk.Label(top, text=self.tr("tag"), bg=DARK, fg=LIME,
+                 font=("Segoe UI", 9, "bold")).pack(side="right", padx=35)
+        body = tk.Frame(shell, bg=BG)
+        body.pack(fill="both", expand=True, padx=55, pady=35)
+        return body
+
+    def button(self, parent, label, command, primary=True):
+        return tk.Button(parent, text=label, command=command,
+                         bg=GREEN if primary else WHITE, fg=WHITE if primary else DARK,
+                         activebackground=DARK, activeforeground=WHITE,
+                         relief="flat", bd=0, padx=22, pady=13,
+                         font=("Segoe UI", 10, "bold"), cursor="hand2")
+
+    def _home(self):
+        body = self.frame()
+        tk.Label(body, text=self.tr("headline"), bg=BG, fg=DARK,
+                 font=("Segoe UI", 29, "bold"), wraplength=850).pack(anchor="w", pady=(15, 8))
+        tk.Label(body, text=self.tr("choose"), bg=BG, fg=MUTED,
+                 font=("Segoe UI", 13)).pack(anchor="w", pady=(0, 25))
+        langrow = tk.Frame(body, bg=BG)
+        langrow.pack(anchor="w", pady=(0, 22))
+        tk.Label(langrow, text="Interface / AI language:", bg=BG, fg=TEXT).pack(side="left", padx=(0, 12))
+        chooser = ttk.Combobox(langrow, textvariable=self.language, values=["English", "Amharic"],
+                               state="readonly", width=14)
+        chooser.pack(side="left")
+        chooser.bind("<<ComboboxSelected>>", lambda event: self._home())
+        cards = tk.Frame(body, bg=BG)
+        cards.pack(fill="x", pady=8)
+        for title, subtitle, role in [
+            (self.tr("requester"), "Submit and follow your own assistance requests.", "requester"),
+            (self.tr("donor"), "Discover requests that match what you can offer.", "donor"),
+            (self.tr("admin"), "Manage the AidLink community workspace.", "admin")
+        ]:
+            card = tk.Frame(cards, bg=WHITE, highlightthickness=1, highlightbackground="#e3e9e1")
+            card.pack(side="left", fill="both", expand=True, padx=(0, 14), ipadx=14, ipady=22)
+            tk.Label(card, text=title, bg=WHITE, fg=DARK,
+                     font=("Segoe UI", 17, "bold"), wraplength=220).pack(anchor="w", padx=20, pady=(20, 8))
+            tk.Label(card, text=subtitle, bg=WHITE, fg=MUTED,
+                     font=("Segoe UI", 10), wraplength=220, justify="left").pack(anchor="w", padx=20, pady=(0, 18))
+            self.button(card, self.tr("submit"), lambda r=role: self._auth_screen(r)).pack(anchor="w", padx=20, pady=(0, 20))
+        tk.Label(body, text="Food  •  Money  •  Clothes     |     Individuals  •  Organizations  •  Hotels",
+                 bg=BG, fg=MUTED, font=("Segoe UI", 10)).pack(anchor="w", pady=28)
+
+    def _auth_screen(self, role):
+        self.role = role
+        body = self.frame()
+        tk.Label(body, text=self.tr(role), bg=BG, fg=DARK,
+                 font=("Segoe UI", 25, "bold")).pack(anchor="w")
+        panel = tk.Frame(body, bg=WHITE, highlightthickness=1, highlightbackground="#e3e9e1")
+        panel.pack(anchor="nw", fill="x", pady=20, padx=5)
+        fields = {}
+        def field(key, show=None):
+            tk.Label(panel, text=self.tr(key), bg=WHITE, fg=TEXT,
+                     font=("Segoe UI", 10, "bold")).pack(anchor="w", padx=25, pady=(15, 4))
+            entry = tk.Entry(panel, font=("Segoe UI", 11), relief="solid", bd=1, show=show)
+            entry.pack(fill="x", padx=25, ipady=7)
+            fields[key] = entry
+        if role == "admin":
+            tk.Label(panel, text="First-run administrator setup or existing admin sign-in",
+                     bg=WHITE, fg=MUTED).pack(anchor="w", padx=25, pady=(20, 0))
+        field("name") if role != "admin" else None
+        field("email")
+        field("password", "•")
+        self.button(panel, self.tr("login"), lambda: self._do_login(role, fields)).pack(side="left", padx=25, pady=22)
+        if role in ("requester", "donor"):
+            self.button(panel, self.tr("register"), lambda: self._do_register(role, fields), False).pack(side="left", padx=5, pady=22)
+        self.button(body, self.tr("back"), self._home, False).pack(anchor="w")
+
+    def _do_register(self, role, fields):
+        try:
+            auth.register(fields["name"].get(), fields["email"].get(), fields["password"].get(),
+                          role, self.language.get())
+            messagebox.showinfo("AidLink", "Account created. Please sign in.")
+        except Exception as error:
+            messagebox.showerror("Registration", str(error))
+
+    def _do_login(self, role, fields):
+        email, password = fields["email"].get(), fields["password"].get()
+        if role == "admin" and db.count_admin_users() == 0:
+            name = "AidLink Administrator"
+            try:
+                auth.create_first_admin(name, email, password)
+                messagebox.showinfo("Administrator", "Initial administrator account created. Sign in now.")
+            except Exception as error:
+                messagebox.showerror("Administrator setup", str(error))
+            return
+        user = auth.login(email, password, role)
+        if not user:
+            messagebox.showerror("Sign in failed", "Email, password, or account role is incorrect.")
+            return
+        self.user = user
+        self.language.set(user.get("preferred_language") or "English")
+        if role == "admin":
+            from app import AidLinkApp
+            self.clear()
+            self.root.title("AidLink | Administrator")
+            self.admin_app = AidLinkApp(self.root)
+            return
+        self._workspace()
+
+    def _workspace(self):
+        body = self.frame()
+        tk.Label(body, text=f'{self.tr("welcome")}, {self.user["full_name"]}',
+                 bg=BG, fg=DARK, font=("Segoe UI", 25, "bold")).pack(anchor="w")
+        tk.Label(body, text=self.tr("about"), bg=BG, fg=MUTED).pack(anchor="w", pady=(4, 20))
+        actions = tk.Frame(body, bg=BG)
+        actions.pack(anchor="w", pady=8)
+        if self.role == "requester":
+            self.button(actions, self.tr("new_request"), self._request_form).pack(side="left", padx=(0, 10))
+            self.button(actions, self.tr("my_requests"), self._my_requests, False).pack(side="left")
+        else:
+            self.button(actions, self.tr("profile"), self._donor_form).pack(side="left", padx=(0, 10))
+            self.button(actions, self.tr("opportunities"), self._donor_opportunities, False).pack(side="left")
+        self.button(body, self.tr("logout"), self._home, False).pack(anchor="w", pady=20)
+
+    def _request_form(self):
+        body = self.frame()
+        tk.Label(body, text=self.tr("new_request"), bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        panel = tk.Frame(body, bg=WHITE); panel.pack(fill="x", pady=20)
+        entries = {}
+        for key in ("category", "location", "description"):
+            tk.Label(panel, text=self.tr(key), bg=WHITE, fg=TEXT).pack(anchor="w", padx=24, pady=(14, 3))
+            if key == "category":
+                widget = ttk.Combobox(panel, values=["Food", "Money", "Clothes"], state="readonly")
+            elif key == "description":
+                widget = tk.Text(panel, height=6, font=("Segoe UI", 11))
+            else:
+                widget = tk.Entry(panel, font=("Segoe UI", 11))
+            widget.pack(fill="x", padx=24, ipady=5)
+            entries[key] = widget
+        def save():
+            category = entries["category"].get().strip()
+            location = entries["location"].get().strip()
+            desc = entries["description"].get("1.0", "end").strip()
+            try:
+                reqid = db.add_request(self.user["full_name"], category, location, desc, self.user["id"])
+                messagebox.showinfo("AidLink", f"Request #{reqid} submitted.")
+                self._workspace()
+            except Exception as error:
+                messagebox.showerror("Request", str(error))
+        self.button(panel, "Submit request", save).pack(anchor="e", padx=24, pady=22)
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w")
+
+    def _my_requests(self):
+        body = self.frame()
+        tk.Label(body, text=self.tr("my_requests"), bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        rows = db.get_user_requests(self.user["id"])
+        if not rows:
+            tk.Label(body, text=self.tr("empty"), bg=BG, fg=MUTED).pack(anchor="w", pady=20)
+        for item in rows:
+            card = tk.Frame(body, bg=WHITE); card.pack(fill="x", pady=5)
+            tk.Label(card, text=f'#{item["id"]}  {item["category"]}  |  {item["location"]}  |  {item["status"]}',
+                     bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=18, pady=8)
+            tk.Label(card, text=item["description"], bg=WHITE, fg=TEXT,
+                     wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _donor_form(self):
+        body = self.frame()
+        tk.Label(body, text=self.tr("profile"), bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        panel = tk.Frame(body, bg=WHITE); panel.pack(fill="x", pady=20)
+        fields = {}
+        for key in ("organization", "location", "contact"):
+            tk.Label(panel, text=key.title(), bg=WHITE, fg=TEXT).pack(anchor="w", padx=24, pady=(12, 3))
+            entry = tk.Entry(panel, font=("Segoe UI", 11)); entry.pack(fill="x", padx=24, ipady=5)
+            fields[key] = entry
+        tk.Label(panel, text="Support categories", bg=WHITE, fg=TEXT).pack(anchor="w", padx=24, pady=(12, 3))
+        checks = {}
+        for category in ("Food", "Money", "Clothes"):
+            var = tk.BooleanVar()
+            checks[category] = var
+            tk.Checkbutton(panel, text=category, variable=var, bg=WHITE).pack(anchor="w", padx=24)
+        def save():
+            cats = [name for name, var in checks.items() if var.get()]
+            try:
+                db.add_donor(self.user["full_name"], fields["organization"].get(),
+                             fields["location"].get(), ", ".join(cats), "",
+                             fields["contact"].get(), self.user["id"])
+                messagebox.showinfo("AidLink", "Donor profile saved.")
+                self._workspace()
+            except Exception as error:
+                messagebox.showerror("Donor profile", str(error))
+        self.button(panel, self.tr("profile"), save).pack(anchor="e", padx=24, pady=20)
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w")
+
+    def _donor_opportunities(self):
+        body = self.frame()
+        tk.Label(body, text=self.tr("opportunities"), bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        rows = db.get_open_requests_for_donor(self.user["id"])
+        if not rows:
+            tk.Label(body, text="Create or update your donor profile to see suitable open requests.",
+                     bg=BG, fg=MUTED).pack(anchor="w", pady=20)
+        for item in rows:
+            card = tk.Frame(body, bg=WHITE); card.pack(fill="x", pady=5)
+            tk.Label(card, text=f'{item["category"]}  |  {item["location"]}  |  Fit: {item["match_score"]}%',
+                     bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=18, pady=8)
+            tk.Label(card, text=item["description"] + "\n" + item["match_reason"],
+                     bg=WHITE, fg=TEXT, wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+
+def start(root):
+    return RolePortal(root)
