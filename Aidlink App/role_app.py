@@ -224,10 +224,12 @@ class RolePortal:
                 return
             ai_button.config(state="disabled", text="AI is working...")
             ai_status.config(text="Reviewing your description. Please wait.")
+            selected_language = self.language.get()
+            requester_name = self.user["full_name"]
             def task():
                 try:
-                    result = ai.analyze_request(self.user["full_name"], category, location,
-                                                desc, self.language.get())
+                    result = ai.analyze_request(requester_name, category, location,
+                                                desc, selected_language)
                     def finish():
                         ai_button.config(state="normal", text=self.tr("analyze"))
                         revised = result.get("summary", "").strip()
