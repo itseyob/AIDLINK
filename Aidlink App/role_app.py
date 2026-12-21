@@ -81,8 +81,14 @@ class RolePortal:
         top.pack_propagate(False)
         tk.Label(top, text="A  AidLink", bg=DARK, fg=WHITE,
                  font=("Segoe UI", 24, "bold")).pack(side="left", padx=35, pady=22)
+        if self.user is not None:
+            tk.Button(top, text=self.tr("logout"), command=self._logout,
+                      bg="#ffffff", fg=DARK, activebackground=LIME,
+                      relief="flat", bd=0, padx=16, pady=9,
+                      font=("Segoe UI", 9, "bold"), cursor="hand2").pack(
+                          side="right", padx=(8, 24), pady=22)
         tk.Label(top, text=self.tr("tag"), bg=DARK, fg=LIME,
-                 font=("Segoe UI", 9, "bold")).pack(side="right", padx=35)
+                 font=("Segoe UI", 9, "bold")).pack(side="right", padx=20)
         body = tk.Frame(shell, bg=BG)
         body.pack(fill="both", expand=True, padx=55, pady=35)
         return body
@@ -177,9 +183,17 @@ class RolePortal:
             from app import AidLinkApp
             self.clear()
             self.root.title("AidLink | Administrator")
-            self.admin_app = AidLinkApp(self.root)
+            self.admin_app = AidLinkApp(self.root, on_sign_out=self._logout)
             return
         self._workspace()
+
+    def _logout(self):
+        """End the in-memory session and return to role selection."""
+        self.user = None
+        self.role = None
+        self.language.set("English")
+        self.admin_app = None
+        self._home()
 
     def _workspace(self):
         body = self.frame()
