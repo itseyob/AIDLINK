@@ -239,8 +239,9 @@ class RolePortal:
                         ai_status.config(text="AI suggestions added. Please review and edit before submitting.")
                     self.root.after(0, finish)
                 except Exception as error:
-                    def fail():
-                        ai_status.config(text="AI could not complete: " + str(error))
+                    error_text = str(error)
+                    def fail(message=error_text):
+                        ai_status.config(text="AI could not complete: " + message)
                         ai_button.config(state="normal", text=self.tr("analyze"))
                     self.root.after(0, fail)
             threading.Thread(target=task, daemon=True).start()
