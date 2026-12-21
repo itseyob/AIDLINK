@@ -68,6 +68,12 @@ class RolePortal:
         self.user = None
         self.theme_name = ui_theme.load_theme()
         self.colors = ui_theme.palette(self.theme_name)
+        globals().update({
+            "DARK": self.colors["sidebar"], "GREEN": self.colors["primary"],
+            "LIME": self.colors["accent"], "BG": self.colors["background"],
+            "WHITE": self.colors["surface"], "TEXT": self.colors["text"],
+            "MUTED": self.colors["muted"],
+        })
         self._home()
 
     def tr(self, key):
@@ -599,7 +605,7 @@ class RolePortal:
 
             def worker():
                 try:
-                    result = ai.chat_reply(prompt, previous, role, language)
+                    result = ai.chat_reply(prompt, previous, role, language, context=str(role) + " workspace; floating AidLink assistant")
                     answer = result["reply"]
                     demo = result.get("_demo", False)
                     def finish():
