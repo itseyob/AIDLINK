@@ -605,6 +605,11 @@ class AidLinkApp:
         btn_frame = tk.Frame(self.content, bg=GREY_BG)
         btn_frame.pack(fill="x", padx=25, pady=(0, 20))
 
+        for label, status, color in [("Review", "Under Review", "#547c9b"), ("Approve", "Approved", GREEN_DARK), ("Matched", "Matched", "#6d7f38"), ("Reject", "Rejected", "#a94442")]:
+            tk.Button(btn_frame, text=label, command=lambda value=status: self._set_status(value),
+                      bg=color, fg=WHITE, font=("Segoe UI", 9, "bold"),
+                      relief="flat", padx=10, pady=8, cursor="hand2",
+                      borderwidth=0).pack(side="left", padx=3)
         tk.Button(btn_frame, text="✓ Mark Completed",
                   command=lambda: self._set_status("Completed"),
                   bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 10, "bold"),
