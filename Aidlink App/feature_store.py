@@ -165,9 +165,9 @@ def review_contribution(contribution_id, requester_user_id, decision):
     if not row or row["user_id"] != requester_user_id:
         conn.close()
         raise ValueError("This offer does not belong to one of your requests.")
-    if row["status"] not in {"Offered", "Accepted", "Declined"}:
+    if row["status"] != "Offered":
         conn.close()
-        raise ValueError("This offer can no longer be reviewed.")
+        raise ValueError("Only pending offers can be reviewed.")
     conn.execute("UPDATE contributions SET status=? WHERE id=?", (decision, contribution_id))
     conn.commit()
     conn.close()
