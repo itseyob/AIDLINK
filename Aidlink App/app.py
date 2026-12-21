@@ -141,6 +141,8 @@ class AidLinkApp:
             ("＋   Ask for help", self.show_submit),
             ("✧   AI Assist", self.show_ai_assist),
             ("ⓘ   About", self.show_about),
+            ("◎   Campaigns", self.show_campaigns),
+            ("▤   Analytics", self.show_analytics),
         ]
         self.nav_buttons = []
         for label, command in nav_items:
