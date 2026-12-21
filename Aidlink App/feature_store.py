@@ -94,27 +94,87 @@ def request_history(request_id):
     conn.close(); return [dict(x) for x in rows]
 
 def add_contribution(donor_user_id, request_id, contribution_type, details=""):
-    if contribution_type not in {"Food","Money","Clothes","Transport","Other"}:
+    """Create an offer from a signed-in donor for an eligible request."""
+    if contribution_type not in {"Food", "Money", "Clothes", "Transport", "Other"}:
         raise ValueError("Choose a valid contribution type.")
-    conn=_connect()
-    req=conn.execute("SELECT user_id,status FROM requests WHERE id=?",(request_id,)).fetchone()
-    if not req or req["status"] not in {"Open","Under Review","Approved","Matched"}:
-        conn.close(); raise ValueError("This request is not currently accepting offers.")
-    cur=conn.execute("INSERT INTO contributions(donor_user_id,request_id,contribution_type,details,created_at) VALUES(?,?,?,?,?)",
-                     (donor_user_id,request_id,contribution_type,details[:1000],_now()))
-    conn.commit(); cid=cur.lastrowid; conn.close()
-    notify(req["user_id"],"A donor offered assistance",f"A donor has offered {contribution_type.lower()} for request #{request_id}.")
-    log_activity(donor_user_id,"contribution_offer",f"Offer #{cid} for request #{request_id}")
+    details = str(details or "").strip()
+    if len(details) > 1000:
+        raise ValueError("Offer details must be 1,000 characters or fewer.")
+    conn = _connect()
+    try:
+        donor = conn.execute("SELECT * FROM users WHERE id=?", (donor_user_id,)).fetchone()
+        if not donor:
+            raise ValueError("Please sign in with a donor account before making an offer.")
+        if "role" in donor.keys() and donor["role"] != "donor":
+            raise ValueError("Only donor accounts can offer assistance.")
+        req = conn.execute("SELECT user_id,status FROM requests WHERE id=?", (request_id,)).fetchone()
+        if not req or req["status"] not in {"Open", "Under Review", "Approved", "Matched"}:
+            raise ValueError("This request is not currently accepting offers.")
+        duplicate = conn.execute(
+            "SELECT id FROM contributions WHERE donor_user_id=? AND request_id=? AND status IN ('Offered','Accepted')",
+            (donor_user_id, request_id)
+        ).fetchone()
+        if duplicate:
+            raise ValueError("You already have an active offer for this request.")
+        cur = conn.execute(
+            "INSERT INTO contributions(donor_user_id,request_id,contribution_type,details,created_at) VALUES(?,?,?,?,?)",
+            (donor_user_id, request_id, contribution_type, details, _now())
+        )
+        cid = cur.lastrowid
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    notify(req["user_id"], "A donor offered assistance",
+           f"A donor has offered {contribution_type.lower()} for request #{request_id}.")
+    log_activity(donor_user_id, "contribution_offer", f"Offer #{cid} for request #{request_id}")
     return cid
 
 def contributions_for(user_id=None):
-    conn=_connect()
+    conn = _connect()
     if user_id is None:
-        rows=conn.execute("""SELECT c.*,u.full_name AS donor_name FROM contributions c
+        rows = conn.execute("""SELECT c.*,u.full_name AS donor_name FROM contributions c
           LEFT JOIN users u ON u.id=c.donor_user_id ORDER BY c.id DESC""").fetchall()
     else:
-        rows=conn.execute("SELECT * FROM contributions WHERE donor_user_id=? ORDER BY id DESC",(user_id,)).fetchall()
-    conn.close(); return [dict(x) for x in rows]
+        rows = conn.execute("SELECT * FROM contributions WHERE donor_user_id=? ORDER BY id DESC", (user_id,)).fetchall()
+    conn.close()
+    return [dict(x) for x in rows]
+
+def offers_for_requester(requester_user_id):
+    """Return offers only for requests owned by this requester."""
+    conn = _connect()
+    rows = conn.execute("""SELECT c.id,c.request_id,c.contribution_type,c.details,c.status,c.created_at,
+        u.full_name AS donor_name
+        FROM contributions c
+        JOIN requests r ON r.id=c.request_id
+        LEFT JOIN users u ON u.id=c.donor_user_id
+        WHERE r.user_id=? ORDER BY c.id DESC""", (requester_user_id,)).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+def review_contribution(contribution_id, requester_user_id, decision):
+    """Allow only the owner of the linked request to accept or decline an offer."""
+    if decision not in {"Accepted", "Declined"}:
+        raise ValueError("Choose Accept or Decline.")
+    conn = _connect()
+    row = conn.execute("""SELECT c.donor_user_id,c.request_id,c.status,r.user_id
+        FROM contributions c JOIN requests r ON r.id=c.request_id WHERE c.id=?""",
+        (contribution_id,)).fetchone()
+    if not row or row["user_id"] != requester_user_id:
+        conn.close()
+        raise ValueError("This offer does not belong to one of your requests.")
+    if row["status"] not in {"Offered", "Accepted", "Declined"}:
+        conn.close()
+        raise ValueError("This offer can no longer be reviewed.")
+    conn.execute("UPDATE contributions SET status=? WHERE id=?", (decision, contribution_id))
+    conn.commit()
+    conn.close()
+    notify(row["donor_user_id"], "Your assistance offer was reviewed",
+           f"Your offer for request #{row['request_id']} was {decision.lower()}.")
+    log_activity(requester_user_id, "contribution_review",
+                 f"Offer #{contribution_id} was {decision.lower()}")
 
 def create_campaign(title,category,location,description,target=0,created_by=None):
     if category not in {"Food","Money","Clothes"}: raise ValueError("Invalid campaign category.")
