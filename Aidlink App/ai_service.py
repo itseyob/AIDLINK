@@ -215,7 +215,7 @@ def analyze_request(full_name, category, location, description, language="Englis
 
 
 
-def chat_reply(message, history=None, role="requester", language="English"):
+def chat_reply(message, history=None, role="requester", language="English", context="AidLink workspace"):
     """Return a role-aware AidLink chat response; fallback is clearly marked."""
     message = str(message or "").strip()
     if not message:
@@ -247,9 +247,19 @@ def chat_reply(message, history=None, role="requester", language="English"):
 
     system_prompt = (
         "You are AidLink Assistant inside a community assistance desktop app. "
-        "The signed-in user's role is " + role + ". Respond in " + language + ". "
+        "The signed-in user's role is " + role + ". Current screen context: " + str(context)[:300] + ". Respond in " + language + ". "
         "Give clear, practical guidance about AidLink requests, donors, offers, campaigns, "
-        "notifications, reports, and safe use of the app. Do not claim to access the database, "
+        "notifications, reports, profiles, account settings, and safe use of the app. "
+        "AidLink supports three roles: requester, donor, and administrator. Requesters can "
+        "create, edit or cancel eligible requests, track status, and review donor offers. "
+        "Donors can create or update a donor profile, browse open requests that match supported "
+        "categories and approximate location, and manage contribution offers. Administrators "
+        "can review requests, manage users, campaigns, analytics, and reports. The supported "
+        "assistance categories are Food, Money, and Clothes. Donor types may include individuals, "
+        "organizations, and hotels. Guide users with numbered steps and name the relevant screen "
+        "or button when known. If a feature is unavailable for their role, explain that clearly. "
+        "Do not invent buttons, settings, records, or app capabilities. If unsure, say so and "
+        "suggest contacting an administrator. Do not claim to access the database, "
         "verify identities, approve requests, transfer money, or perform actions. "
         "Never ask for passwords, private home addresses, bank details, or sensitive identity data. "
         "Encourage users to share only approximate locations. AI advice is not an approval."
@@ -275,7 +285,6 @@ def chat_reply(message, history=None, role="requester", language="English"):
             raise ValueError("The AI returned an empty response.")
         return {"reply": answer[:6000], "_demo": False}
     except Exception:
-        fallback = chat_reply(message, history=None, role=role, language=language) if False else None
         if language == "Amharic":
             answer = "የቀጥታ AI አገልግሎት አሁን አልተገኘም። እባክዎ በኋላ ይሞክሩ፤ በዚህ ጊዜ የAidLink መደበኛ የጥያቄ፣ የለጋሽ እና የማሳወቂያ ገጾችን መጠቀም ይችላሉ።"
         else:
