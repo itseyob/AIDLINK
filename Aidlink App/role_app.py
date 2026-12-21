@@ -294,6 +294,13 @@ class RolePortal:
                      bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=18, pady=8)
             tk.Label(card, text=item["description"], bg=WHITE, fg=TEXT,
                      wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+            if item.get("status") in ("Open", "Under Review"):
+                controls = tk.Frame(card, bg=WHITE)
+                controls.pack(anchor="w", padx=18, pady=(0, 8))
+                self.button(controls, "Edit request",
+                    lambda request=dict(item): self._edit_request(request), False).pack(side="left", padx=(0, 8))
+                self.button(controls, "Cancel request",
+                    lambda request_id=item["id"]: self._cancel_request(request_id), False).pack(side="left")
             history = features.request_history(item["id"])
             if history:
                 timeline = "  →  ".join(row["new_status"] for row in history)
@@ -301,6 +308,44 @@ class RolePortal:
                          wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
         self.button(body, "Review donor offers", self._received_offers, False).pack(anchor="w", pady=(0, 10))
         self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+
+    def _edit_request(self, request):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Edit request")
+        dialog.configure(bg=BG)
+        dialog.geometry("560x440")
+        tk.Label(dialog, text="Update your request", bg=BG, fg=DARK,
+                 font=("Segoe UI", 16, "bold")).pack(anchor="w", padx=20, pady=(18, 10))
+        tk.Label(dialog, text="Category", bg=BG, fg=TEXT).pack(anchor="w", padx=20)
+        category = ttk.Combobox(dialog, values=["Food", "Money", "Clothes"], state="readonly")
+        category.pack(fill="x", padx=20, pady=(3, 10)); category.set(request["category"])
+        tk.Label(dialog, text="Approximate area (do not enter a home address)", bg=BG, fg=TEXT).pack(anchor="w", padx=20)
+        location = tk.Entry(dialog); location.pack(fill="x", padx=20, pady=(3, 10))
+        location.insert(0, request["location"])
+        tk.Label(dialog, text="Description", bg=BG, fg=TEXT).pack(anchor="w", padx=20)
+        description = tk.Text(dialog, height=7, wrap="word")
+        description.pack(fill="both", expand=True, padx=20, pady=(3, 12))
+        description.insert("1.0", request["description"])
+        def save():
+            try:
+                db.update_user_request(request["id"], self.user["id"], category.get(),
+                                       location.get(), description.get("1.0", "end").strip())
+                dialog.destroy()
+                self._my_requests()
+            except Exception as exc:
+                messagebox.showerror("Edit request", str(exc))
+        self.button(dialog, "Save changes", save).pack(anchor="e", padx=20, pady=(0, 16))
+
+    def _cancel_request(self, request_id):
+        if not messagebox.askyesno("Cancel request", "Cancel this request? It will remain in the record as cancelled."):
+            return
+        try:
+            db.cancel_user_request(request_id, self.user["id"])
+            messagebox.showinfo("AidLink", "Request cancelled.")
+            self._my_requests()
+        except Exception as exc:
+            messagebox.showerror("Cancel request", str(exc))
 
     def _received_offers(self):
         body = self.frame()
