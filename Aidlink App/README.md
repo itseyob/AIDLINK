@@ -68,3 +68,9 @@ Open **Find requests** and select **Export PDF**. Choose where to save the repor
 7. Export a PDF report and show the saved file.
 
 Use fictional sample contact information for classroom demonstrations. Do not enter sensitive personal details.
+
+- One-click backup of the local SQLite database from the Dashboard
+
+## Backing up data
+
+Choose **Back up data** on the Dashboard and select a safe location for the database backup file. Keep the backup private because it contains saved request and donor information.
