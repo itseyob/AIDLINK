@@ -98,3 +98,18 @@ The database adds account and ownership columns using non-destructive SQLite mig
 5. Configure `GROQ_API_KEY` as an environment variable to enable live AI. Without it, the AI service uses its demo fallback.
 
 This remains a classroom prototype. It has not yet had a full Windows GUI test, security review, or production deployment review. Use fictional sample information while testing.
+
+
+## Additional desktop upgrades in progress
+
+The upgraded branch also includes:
+- Additive SQLite tables for request status history, in-app notifications, donor assistance offers, campaigns, and activity records.
+- Administrator status transitions: Open, Under Review, Approved, Matched, Completed, and Rejected. Status changes are recorded and notify the account that owns the request.
+- Requester status-history view and in-app notifications.
+- Donor offer workflow and donor offer history. Offers are recorded as offers, not proof that aid was delivered.
+- Campaign creation and listing, plus administrator impact counts for requests, donors, offers, and campaigns.
+- A small automated test suite for the new feature-store services. Run it from this folder with `python -m unittest discover -s tests`.
+
+These features are still a classroom prototype. Campaign target amounts are informational only; AidLink does not process payments. Matching is a category/location suggestion, not a verified match. Do not use real sensitive personal data.
+
+The English/Amharic interface is not yet fully translated across every screen. The new UI and database changes also still require a full local Windows test, including login, database migration, AI API setup, and all Tkinter workflows. Back up `aidlink.db` before trying the upgraded branch.
