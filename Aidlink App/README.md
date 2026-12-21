@@ -74,3 +74,27 @@ Use fictional sample contact information for classroom demonstrations. Do not en
 ## Backing up data
 
 Choose **Back up data** on the Dashboard and select a safe location for the database backup file. Keep the backup private because it contains saved request and donor information.
+
+
+## Role-based AidLink portal
+
+The desktop app now opens with a role-selection home screen:
+- **Requester:** create an account, submit requests, and view requests linked to that account.
+- **Donor:** create an account, save a donor profile, and view open requests matching the donor's selected categories.
+- **Administrator:** use the existing management dashboard after administrator sign-in.
+
+Requester and donor passwords are stored as salted PBKDF2-SHA256 hashes, not plain text. The first administrator is created through the Administrator sign-in screen on the first local setup. Public self-registration for the administrator role is not available.
+
+The request form includes an optional AI writing helper. It runs in a background thread and can request English or Amharic output when the live Groq service is configured. Always review AI text before submitting. Matching uses category and location similarity; it does not confirm donor availability or verify a request.
+
+The database adds account and ownership columns using non-destructive SQLite migrations. Existing records are retained. Requests created before account ownership was added remain in legacy records and are not automatically assigned to a new user.
+
+## First launch after updating
+
+1. Install dependencies with `python -m pip install -r requirements.txt`.
+2. Run `python app.py`.
+3. Choose Requester or Donor and create an account, or choose Administrator to create the first local administrator account.
+4. Sign in with the account you created.
+5. Configure `GROQ_API_KEY` as an environment variable to enable live AI. Without it, the AI service uses its demo fallback.
+
+This remains a classroom prototype. It has not yet had a full Windows GUI test, security review, or production deployment review. Use fictional sample information while testing.
