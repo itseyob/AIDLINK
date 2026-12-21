@@ -398,3 +398,66 @@ def cancel_user_request(request_id, user_id):
     conn.close()
     if not changed:
         raise ValueError("This request cannot be cancelled. It may not belong to you or is already being handled.")
+
+
+
+def update_user_profile(user_id, full_name, preferred_language):
+    full_name = str(full_name).strip()
+    if not full_name or len(full_name) > 100:
+        raise ValueError("Name is required and must be 100 characters or fewer.")
+    if preferred_language not in ("English", "Amharic"):
+        preferred_language = "English"
+    conn = get_connection()
+    cur = conn.execute(
+        "UPDATE users SET full_name=?, preferred_language=? WHERE id=? AND is_active=1",
+        (full_name, preferred_language, user_id)
+    )
+    conn.commit()
+    changed = cur.rowcount
+    conn.close()
+    if not changed:
+        raise ValueError("Your account could not be updated.")
+
+
+def change_user_password(user_id, current_password_hash, new_password_hash):
+    """Replace a password only when the supplied current hash matches the stored one."""
+    conn = get_connection()
+    row = conn.execute("SELECT password_hash FROM users WHERE id=? AND is_active=1",
+                       (user_id,)).fetchone()
+    if not row or row[0] != current_password_hash:
+        conn.close()
+        raise ValueError("Current password check failed.")
+    conn.execute("UPDATE users SET password_hash=? WHERE id=?",
+                 (new_password_hash, user_id))
+    conn.commit()
+    conn.close()
+
+
+def list_users_for_admin():
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(
+        "SELECT id,full_name,email,role,is_active,preferred_language,created_at FROM users ORDER BY id DESC"
+    ).fetchall()
+    conn.close()
+    return [dict(row) for row in rows]
+
+
+def set_user_active_for_admin(user_id, is_active, acting_admin_id):
+    if int(user_id) == int(acting_admin_id):
+        raise ValueError("You cannot deactivate your own signed-in administrator account.")
+    conn = get_connection()
+    row = conn.execute("SELECT role FROM users WHERE id=?", (user_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise ValueError("Account not found.")
+    if row[0] == "admin" and not is_active:
+        active_admins = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE role='admin' AND is_active=1"
+        ).fetchone()[0]
+        if active_admins <= 1:
+            conn.close()
+            raise ValueError("The last active administrator cannot be deactivated.")
+    conn.execute("UPDATE users SET is_active=? WHERE id=?", (1 if is_active else 0, user_id))
+    conn.commit()
+    conn.close()
