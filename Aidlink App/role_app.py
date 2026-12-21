@@ -337,15 +337,19 @@ class RolePortal:
         tk.Label(body, text=self.tr("profile"), bg=BG, fg=DARK,
                  font=("Segoe UI", 23, "bold")).pack(anchor="w")
         panel = tk.Frame(body, bg=WHITE); panel.pack(fill="x", pady=20)
+        existing = db.get_donor_by_user(self.user["id"])
         fields = {}
         for key in ("organization", "location", "contact"):
             tk.Label(panel, text=key.title(), bg=WHITE, fg=TEXT).pack(anchor="w", padx=24, pady=(12, 3))
             entry = tk.Entry(panel, font=("Segoe UI", 11)); entry.pack(fill="x", padx=24, ipady=5)
+            if existing:
+                entry.insert(0, existing.get(key) or "")
             fields[key] = entry
         tk.Label(panel, text="Support categories", bg=WHITE, fg=TEXT).pack(anchor="w", padx=24, pady=(12, 3))
         checks = {}
+        selected = {x.strip() for x in (existing.get("categories", "") if existing else "").split(",")}
         for category in ("Food", "Money", "Clothes"):
-            var = tk.BooleanVar()
+            var = tk.BooleanVar(value=category in selected)
             checks[category] = var
             tk.Checkbutton(panel, text=category, variable=var, bg=WHITE).pack(anchor="w", padx=24)
         def save():
