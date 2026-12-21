@@ -1262,6 +1262,56 @@ class AidLinkApp:
         tk.Label(panel, text="Food     ·     Money     ·     Clothes",
                  bg=WHITE, fg=INK, font=("Segoe UI", 13, "bold")).pack(anchor="w", padx=28, pady=(6, 28))
 
+
+    def show_analytics(self):
+        self._set_screen("analytics")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
+        tk.Label(page, text="Community impact overview", bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", pady=12)
+        data = features.stats()
+        for label, key in [("Requests", "requests"), ("Active requests", "open_requests"), ("Completed", "completed"), ("Donors", "donors"), ("Offers", "offers"), ("Active campaigns", "campaigns")]:
+            tk.Label(page, text=f"{label}: {data[key]}", bg=WHITE, fg=INK, font=FONT_H2, padx=15, pady=10).pack(fill="x", pady=3)
+        tk.Label(page, text="Requests by category", bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", pady=12)
+        for category in ("Food", "Money", "Clothes"):
+            tk.Label(page, text=f"{category}: {data['by_category'].get(category, 0)}", bg=WHITE, fg=INK, padx=15, pady=8).pack(fill="x", pady=2)
+
+    def show_campaigns(self):
+        self._set_screen("campaigns")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=38, pady=28)
+        tk.Label(page, text="Community campaigns", bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
+        tk.Button(page, text="Create campaign", command=self._create_campaign_dialog, bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=14, pady=9).pack(anchor="w", pady=12)
+        rows = features.campaigns()
+        if not rows:
+            tk.Label(page, text="No campaigns have been created yet.", bg=GREY_BG, fg=GREY_TEXT).pack(anchor="w", pady=12)
+        for item in rows:
+            tk.Label(page, text=f"{item['title']} | {item['category']} | {item['location']}\\n{item['description']}", bg=WHITE, fg=INK, wraplength=850, justify="left", padx=15, pady=12).pack(fill="x", pady=4)
+
+    def _create_campaign_dialog(self):
+        win = tk.Toplevel(self.root)
+        win.title("Create campaign")
+        win.configure(bg=GREY_BG)
+        fields = {}
+        for key in ("Title", "Location", "Description", "Target amount"):
+            tk.Label(win, text=key, bg=GREY_BG, fg=INK).pack(anchor="w", padx=18, pady=(9, 2))
+            entry = tk.Entry(win, width=55)
+            entry.pack(fill="x", padx=18)
+            fields[key] = entry
+        category = ttk.Combobox(win, values=["Food", "Money", "Clothes"], state="readonly")
+        category.pack(padx=18, pady=10)
+        category.set("Food")
+        def save():
+            try:
+                features.create_campaign(fields["Title"].get(), category.get(), fields["Location"].get(), fields["Description"].get(), fields["Target amount"].get() or 0)
+                win.destroy()
+                self.show_campaigns()
+            except Exception as exc:
+                messagebox.showerror("Campaign", str(exc))
+        tk.Button(win, text="Save campaign", command=save, bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=15, pady=9).pack(pady=15)
+
+
 if __name__ == "__main__":
     root = tk.Tk()
     from role_app import start
