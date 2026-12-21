@@ -339,7 +339,8 @@ def get_open_requests_for_donor(user_id):
         request_location = (request.get("location") or "").strip().casefold()
         same_area = bool(location and request_location and
                          (location in request_location or request_location in location))
-        matches.append({**request, "match_score": 100 if same_area else 70,
+        # Donors see the request details needed to assess fit, not the requester's account name.
+        matches.append({**request, "full_name": "AidLink requester", "match_score": 100 if same_area else 70,
                         "match_reason": "Same location and supported category." if same_area
                         else "Supported category; confirm location and availability."})
     return sorted(matches, key=lambda row: (-row["match_score"], row["id"]))
