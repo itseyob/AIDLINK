@@ -298,7 +298,39 @@ class RolePortal:
                 timeline = "  →  ".join(row["new_status"] for row in history)
                 tk.Label(card, text="Status history: " + timeline, bg=WHITE, fg=MUTED,
                          wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+        self.button(body, "Review donor offers", self._received_offers, False).pack(anchor="w", pady=(0, 10))
         self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _received_offers(self):
+        body = self.frame()
+        tk.Label(body, text="Offers for my requests", bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        rows = features.offers_for_requester(self.user["id"])
+        if not rows:
+            tk.Label(body, text=self.tr("empty"), bg=BG, fg=MUTED).pack(anchor="w", pady=20)
+        for item in rows:
+            card = tk.Frame(body, bg=WHITE)
+            card.pack(fill="x", pady=5)
+            tk.Label(card, text=f'Request #{item["request_id"]} · {item["contribution_type"]} · {item["status"]}',
+                     bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=16, pady=(10, 4))
+            tk.Label(card, text=f'From: {item.get("donor_name") or "AidLink donor"}\n{item.get("details") or "No additional details"}',
+                     bg=WHITE, fg=TEXT, justify="left", wraplength=850).pack(anchor="w", padx=16, pady=(0, 8))
+            if item["status"] == "Offered":
+                controls = tk.Frame(card, bg=WHITE)
+                controls.pack(anchor="w", padx=16, pady=(0, 10))
+                self.button(controls, "Accept offer",
+                    lambda offer_id=item["id"]: self._review_offer(offer_id, "Accepted")).pack(side="left", padx=(0, 8))
+                self.button(controls, "Decline",
+                    lambda offer_id=item["id"]: self._review_offer(offer_id, "Declined"), False).pack(side="left")
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _review_offer(self, offer_id, decision):
+        try:
+            features.review_contribution(offer_id, self.user["id"], decision)
+            messagebox.showinfo("AidLink", "Offer " + decision.lower() + ".")
+            self._received_offers()
+        except Exception as exc:
+            messagebox.showerror("Offer review", str(exc))
 
     def _donor_form(self):
         body = self.frame()
@@ -343,6 +375,7 @@ class RolePortal:
                      bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=18, pady=8)
             tk.Label(card, text=item["description"] + "\n" + item["match_reason"],
                      bg=WHITE, fg=TEXT, wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+            self.button(card, "Offer assistance", lambda request_id=item["id"]: self._offer_help(request_id)).pack(anchor="w", padx=18, pady=(0, 12))
         self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
 
 
