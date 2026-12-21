@@ -10,6 +10,7 @@ from tkinter import ttk, messagebox
 import auth
 import database as db
 import ai_service as ai
+import feature_store as features
 
 DARK = "#153f32"
 GREEN = "#2e7657"
@@ -60,6 +61,7 @@ class RolePortal:
         self.root.minsize(900, 620)
         self.root.configure(bg=BG)
         db.init_db()
+        features.init_features()
         self.role = None
         self.language = tk.StringVar(value="English")
         self.user = None
@@ -208,7 +210,11 @@ class RolePortal:
         else:
             self.button(actions, self.tr("profile"), self._donor_form).pack(side="left", padx=(0, 10))
             self.button(actions, self.tr("opportunities"), self._donor_opportunities, False).pack(side="left")
-        self.button(body, self.tr("logout"), self._home, False).pack(anchor="w", pady=20)
+        self.button(body, "Notifications", self._notifications, False).pack(anchor="w", pady=8)
+        self.button(body, "Community campaigns", self._campaigns, False).pack(anchor="w", pady=8)
+        if self.role == "donor":
+            self.button(body, "My contribution offers", self._my_offers, False).pack(anchor="w", pady=8)
+        self.button(body, self.tr("logout"), self._logout, False).pack(anchor="w", pady=20)
 
     def _request_form(self):
         body = self.frame()
@@ -333,6 +339,80 @@ class RolePortal:
             tk.Label(card, text=item["description"] + "\n" + item["match_reason"],
                      bg=WHITE, fg=TEXT, wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
         self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+
+    def _notifications(self):
+        body = self.frame()
+        tk.Label(body, text="Notifications", bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        rows = features.notifications_for(self.user["id"])
+        if not rows:
+            tk.Label(body, text=self.tr("empty"), bg=BG, fg=MUTED).pack(anchor="w", pady=20)
+        for item in rows:
+            tk.Label(body, text=f'{item["created_at"]}  |  {item["title"]}\\n{item["body"]}',
+                     bg=WHITE, fg=TEXT, justify="left", wraplength=850,
+                     padx=16, pady=12).pack(fill="x", pady=5)
+        features.mark_notifications_read(self.user["id"])
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _offer_help(self, request_id):
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Offer assistance")
+        dialog.configure(bg=BG)
+        tk.Label(dialog, text="Choose what you can offer", bg=BG, fg=DARK,
+                 font=("Segoe UI", 13, "bold")).pack(padx=20, pady=(20, 8))
+        kind = ttk.Combobox(dialog, values=["Food", "Money", "Clothes", "Transport", "Other"],
+                            state="readonly")
+        kind.pack(fill="x", padx=20, pady=8); kind.set("Food")
+        details = tk.Entry(dialog, width=48)
+        details.pack(fill="x", padx=20, pady=8)
+        def submit():
+            try:
+                features.add_contribution(self.user["id"], request_id, kind.get(), details.get())
+                messagebox.showinfo("AidLink", "Your offer was sent. The requester can review it.")
+                dialog.destroy()
+            except Exception as exc:
+                messagebox.showerror("Offer", str(exc))
+        self.button(dialog, "Send offer", submit).pack(pady=18)
+
+    def _my_offers(self):
+        body = self.frame()
+        tk.Label(body, text="My contribution offers", bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        rows = features.contributions_for(self.user["id"])
+        for item in rows:
+            tk.Label(body, text=f'Request #{item["request_id"]} · {item["contribution_type"]} · {item["status"]}',
+                     bg=WHITE, fg=TEXT, padx=16, pady=12).pack(fill="x", pady=5)
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _campaigns(self):
+        body = self.frame()
+        tk.Label(body, text="Community campaigns", bg=BG, fg=DARK,
+                 font=("Segoe UI", 23, "bold")).pack(anchor="w")
+        for item in features.campaigns(active_only=True):
+            tk.Label(body, text=f'{item["title"]} · {item["category"]} · {item["location"]}\\n{item["description"]}',
+                     bg=WHITE, fg=TEXT, wraplength=850, justify="left",
+                     padx=16, pady=12).pack(fill="x", pady=5)
+        if self.role == "admin":
+            self.button(body, "Create campaign", self._create_campaign).pack(anchor="w", pady=10)
+        self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
+
+    def _create_campaign(self):
+        dialog = tk.Toplevel(self.root); dialog.title("New campaign"); dialog.configure(bg=BG)
+        fields = {}
+        for key in ("Title", "Location", "Description", "Target amount"):
+            tk.Label(dialog, text=key, bg=BG, fg=TEXT).pack(anchor="w", padx=18, pady=(8, 2))
+            entry = tk.Entry(dialog, width=55); entry.pack(padx=18, fill="x")
+            fields[key] = entry
+        category = ttk.Combobox(dialog, values=["Food", "Money", "Clothes"], state="readonly")
+        category.pack(padx=18, pady=8); category.set("Food")
+        def save():
+            try:
+                features.create_campaign(fields["Title"].get(), category.get(), fields["Location"].get(),
+                    fields["Description"].get(), fields["Target amount"].get() or 0, self.user["id"])
+                dialog.destroy(); self._campaigns()
+            except Exception as exc: messagebox.showerror("Campaign", str(exc))
+        self.button(dialog, "Save campaign", save).pack(pady=16)
 
 
 def start(root):
