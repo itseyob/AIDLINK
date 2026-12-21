@@ -358,3 +358,43 @@ def get_open_requests_for_donor(user_id):
                         "match_reason": "Same location and supported category." if same_area
                         else "Supported category; confirm location and availability."})
     return sorted(matches, key=lambda row: (-row["match_score"], row["id"]))
+
+
+
+def update_user_request(request_id, user_id, category, location, description):
+    """Update a request only when it belongs to the signed-in requester."""
+    category = str(category).strip()
+    location = str(location).strip()
+    description = str(description).strip()
+    if category not in ("Food", "Money", "Clothes"):
+        raise ValueError("Choose Food, Money, or Clothes.")
+    if not location or len(location) > 120:
+        raise ValueError("Location is required and must be 120 characters or fewer.")
+    if len(description) < 10 or len(description) > 2000:
+        raise ValueError("Description must be between 10 and 2,000 characters.")
+    conn = get_connection()
+    cur = conn.execute(
+        """UPDATE requests SET category=?, location=?, description=?
+           WHERE id=? AND user_id=? AND status IN ('Open','Under Review')""",
+        (category, location, description, request_id, user_id)
+    )
+    conn.commit()
+    changed = cur.rowcount
+    conn.close()
+    if not changed:
+        raise ValueError("This request cannot be edited. It may not belong to you or is no longer editable.")
+
+
+def cancel_user_request(request_id, user_id):
+    """Cancel an owned request without deleting its audit history."""
+    conn = get_connection()
+    cur = conn.execute(
+        """UPDATE requests SET status='Cancelled'
+           WHERE id=? AND user_id=? AND status IN ('Open','Under Review')""",
+        (request_id, user_id)
+    )
+    conn.commit()
+    changed = cur.rowcount
+    conn.close()
+    if not changed:
+        raise ValueError("This request cannot be cancelled. It may not belong to you or is already being handled.")
