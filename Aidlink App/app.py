@@ -63,6 +63,7 @@ class AidLinkApp:
 
         self.theme_name = ui_theme.load_theme()
         self.theme_colors = ui_theme.palette(self.theme_name)
+        self._apply_saved_theme()
         self.current_screen = None
         self.selected_request_id = None
         self._analysis_running = False
@@ -227,6 +228,18 @@ class AidLinkApp:
         self.assistant_button.place(relx=1.0, rely=1.0, x=-28, y=-28,
                                     anchor="se", width=58, height=58)
         self.assistant_button.lift()
+
+    def _apply_saved_theme(self):
+        """Apply the saved palette before any widgets are created."""
+        colors = self.theme_colors
+        globals().update({
+            "GREEN_DARK": colors["sidebar"], "GREEN_MAIN": colors["primary"],
+            "GREEN_LIGHT": colors["accent"], "GREEN_HOVER": colors["sidebar_hover"],
+            "WHITE": colors["surface"], "GREY_BG": colors["background"],
+            "GREY_TEXT": colors["muted"], "BORDER": colors["border"],
+            "INK": colors["text"], "MINT": colors["surface_alt"],
+            "PANEL_BG": colors["surface"],
+        })
 
     def _toggle_theme(self):
         """Switch the desktop palette and remember the preference locally."""
