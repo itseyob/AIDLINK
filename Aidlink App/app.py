@@ -320,7 +320,14 @@ class AidLinkApp:
             activebackground=GREEN_MAIN, activeforeground=WHITE,
             relief="flat", borderwidth=0, cursor="hand2",
             font=("Segoe UI", 9, "bold"), padx=12, pady=10
-        ).pack(fill="x", padx=13, pady=(18, 10))
+        ).pack(fill="x", padx=13, pady=(18, 7))
+        tk.Button(
+            categories, text="↗  Back up data",
+            command=self._backup_database, bg=WHITE, fg=GREEN_DARK,
+            activebackground=MINT, activeforeground=GREEN_DARK,
+            relief="flat", borderwidth=1, cursor="hand2",
+            font=("Segoe UI", 9, "bold"), padx=12, pady=9
+        ).pack(fill="x", padx=13, pady=(0, 10))
 
     def _draw_bar_chart(self, canvas, data):
         """Draw a simple horizontal bar chart using Canvas."""
@@ -759,6 +766,30 @@ class AidLinkApp:
             db.delete_request(self.selected_request_id)
             self.selected_request_id = None
             self._load_requests_table()
+
+    def _backup_database(self):
+        """Let the user save a safe copy of the local SQLite database."""
+        source = db.DB_FILE
+        if not os.path.exists(source):
+            messagebox.showwarning("No data file", "The AidLink database has not been created yet.")
+            return
+        destination = filedialog.asksaveasfilename(
+            title="Back up AidLink data",
+            defaultextension=".db",
+            initialfile="aidlink_backup.db",
+            filetypes=[("SQLite database", "*.db"), ("All files", "*.*")]
+        )
+        if not destination:
+            return
+        try:
+            import shutil
+            if os.path.abspath(source) == os.path.abspath(destination):
+                messagebox.showwarning("Choose another file", "The backup must be saved to a different file.")
+                return
+            shutil.copy2(source, destination)
+            messagebox.showinfo("Backup complete", f"Your data backup was saved to:\\n{destination}")
+        except Exception as error:
+            messagebox.showerror("Backup failed", str(error))
 
     def _export_pdf(self):
         """Export all requests to a formatted PDF report."""
