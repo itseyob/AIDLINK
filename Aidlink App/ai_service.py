@@ -48,56 +48,53 @@ def is_demo_mode():
     return _client_or_none() is None
 
 
-def _demo_analysis(description, category, error=None):
-    """Return placeholder analysis when AI is unavailable."""
+def _demo_analysis(description, category, error=None, language="English"):
+    """Return a clearly labelled local fallback in the selected language."""
+    is_amharic = str(language).strip().lower() == "amharic"
+    short_description = description[:120] + ("..." if len(description) > 120 else "")
 
-    missing = []
-
-    if len(description) < 40:
-        missing.append(
-            "More detail about the situation and number of people"
-        )
-
-    missing.append(
-        "Contact method so a donor can reach the requester"
-    )
-
-    missing.append(
-        "Specific quantity or amount needed"
-    )
-
-    donor_map = {
-        "Food": "local restaurants, hotels, food banks, organizations",
-        "Money": "individual donors, NGOs, community organizations",
-        "Clothes": "clothing stores, schools, community centers",
-    }
-
-    summary = (
-        f"The requester needs {category.lower()} assistance. "
-        f"Their description: \"{description[:120]}"
-        f"{'...' if len(description) > 120 else ''}\""
-    )
+    if is_amharic:
+        summary = f"ጠያቂው {category} ድጋፍ ይፈልጋል። የተጻፈው መግለጫ፦ {short_description}"
+        missing = []
+        if len(description) < 40:
+            missing.append("ስለ ሁኔታውና ሰዎች ብዛት ተጨማሪ መረጃ")
+        missing.extend(["ለመገናኘት የሚያስችል ደህንነቱ የተጠበቀ ዘዴ", "የሚፈለገው ትክክለኛ መጠን"])
+        donor_map = {
+            "Food": "የአካባቢ ምግብ ቤቶች፣ ሆቴሎችና የማህበረሰብ ድርጅቶች",
+            "Money": "ግለሰብ ለጋሾችና የማህበረሰብ ድርጅቶች",
+            "Clothes": "የልብስ መደብሮች፣ ትምህርት ቤቶችና የማህበረሰብ ማዕከላት",
+        }
+        missing_text = "፤ ".join(missing)
+        next_steps = "1. የጎደለውን መረጃ ያረጋግጡ። 2. ጥያቄውን በሰው ይከልሱ። 3. ተስማሚ ለጋሾችን ያገናኙና የጥያቄውን ሁኔታ ያዘምኑ።"
+    else:
+        summary = (f"The requester needs {category.lower()} assistance. "
+                   f"Their description: \"{short_description}\"")
+        missing = []
+        if len(description) < 40:
+            missing.append("More detail about the situation and number of people")
+        missing.extend(["A safe contact method", "Specific quantity or amount needed"])
+        donor_map = {
+            "Food": "local restaurants, hotels, food banks, organizations",
+            "Money": "individual donors, NGOs, community organizations",
+            "Clothes": "clothing stores, schools, community centers",
+        }
+        missing_text = "; ".join(missing)
+        next_steps = ("1. Collect the missing information. "
+                      "2. Have a person review the request. "
+                      "3. Connect suitable donors and update the request status.")
 
     if error:
-        summary = f"[AI call failed: {error}] " + summary
+        summary = (summary + (" [AI service unavailable; local fallback used.]" if not is_amharic
+                             else " [የAI አገልግሎት አልተገኘም፤ አካባቢያዊ አማራጭ ተጠቅሟል።]"))
 
     return {
         "summary": summary,
-        "category": category,
-        "missing_info": "; ".join(missing),
-        "donors": donor_map.get(
-            category,
-            "local community members and organizations"
-        ),
-        "next_steps": (
-            "1. Collect the missing information. "
-            "2. Contact the requester to clarify details. "
-            "3. Share the request with suitable donor groups. "
-            "4. Arrange a safe handover and update the status."
-        ),
+        "category": category if category in ("Food", "Money", "Clothes") else "Food",
+        "missing_info": missing_text,
+        "donors": donor_map.get(category, "local community members and organizations"),
+        "next_steps": next_steps,
         "_demo": True,
     }
-
 
 def _strip_markdown_fences(text):
     """Remove Markdown code fences from AI responses."""
@@ -127,7 +124,7 @@ def analyze_request(full_name, category, location, description, language="Englis
     client = _client_or_none()
 
     if client is None:
-        return _demo_analysis(description, category)
+        return _demo_analysis(description, category, language=language)
 
     system_prompt = (
         "You are an assistant for AidLink, a community aid platform. "
