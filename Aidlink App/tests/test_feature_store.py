@@ -76,6 +76,24 @@ class FeatureStoreTests(unittest.TestCase):
         if os.path.exists(self.path):
             os.remove(self.path)
 
+    def test_fixture_matches_production_core_schema(self):
+        conn = sqlite3.connect(self.path)
+        try:
+            expected = {
+                "users": {"id", "full_name", "email", "password_hash", "role",
+                          "preferred_language", "is_active", "created_at"},
+                "donors": {"id", "name", "organization", "location", "categories",
+                           "about", "contact", "date_added", "user_id"},
+                "requests": {"id", "full_name", "category", "location", "description",
+                             "status", "date_submitted", "ai_summary", "ai_category",
+                             "ai_missing_info", "ai_donors", "ai_next_steps", "user_id"},
+            }
+            for table, columns in expected.items():
+                actual = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                self.assertEqual(actual, columns, f"{table} fixture differs from production")
+        finally:
+            conn.close()
+
     def test_status_change_records_history_and_notification(self):
         feature_store.set_request_status(1, "Under Review", 9)
         self.assertEqual(feature_store.request_history(1)[0]["new_status"], "Under Review")
