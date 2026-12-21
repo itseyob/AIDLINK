@@ -6,6 +6,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
+from xml.sax.saxutils import escape
 
 
 def export_requests_pdf(path, requests, donors):
@@ -31,9 +32,9 @@ def export_requests_pdf(path, requests, donors):
     for item in requests:
         rows.append([
             str(item.get("id", "")),
-            Paragraph(str(item.get("full_name", "")).replace("&", "&amp;"), small),
+            Paragraph(escape(str(item.get("full_name", ""))), small),
             str(item.get("category", "")),
-            Paragraph(str(item.get("location", "")).replace("&", "&amp;"), small),
+            Paragraph(escape(str(item.get("location", ""))), small),
             str(item.get("status", "")),
             str(item.get("date_submitted", "")),
         ])
@@ -59,10 +60,10 @@ def export_requests_pdf(path, requests, donors):
     donor_rows = [["Name", "Organization", "Location", "Categories"]]
     for donor in donors:
         donor_rows.append([
-            Paragraph(str(donor.get("name", "")).replace("&", "&amp;"), small),
-            Paragraph(str(donor.get("organization", "")).replace("&", "&amp;"), small),
-            Paragraph(str(donor.get("location", "")).replace("&", "&amp;"), small),
-            Paragraph(str(donor.get("categories", "")).replace("&", "&amp;"), small),
+            Paragraph(escape(str(donor.get("name", ""))), small),
+            Paragraph(escape(str(donor.get("organization", ""))), small),
+            Paragraph(escape(str(donor.get("location", ""))), small),
+            Paragraph(escape(str(donor.get("categories", ""))), small),
         ])
     if len(donor_rows) == 1:
         donor_rows.append(["No donors registered", "-", "-", "-"])
