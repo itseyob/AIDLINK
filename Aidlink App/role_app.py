@@ -4,6 +4,7 @@ The existing administrator workspace is reused after an authenticated admin logi
 Requester and donor workspaces use account-owned records and role-specific screens.
 """
 import tkinter as tk
+import threading
 from tkinter import ttk, messagebox
 
 import auth
@@ -211,6 +212,38 @@ class RolePortal:
                 widget = tk.Entry(panel, font=("Segoe UI", 11))
             widget.pack(fill="x", padx=24, ipady=5)
             entries[key] = widget
+        ai_status = tk.Label(panel, text=self.tr("about"), bg=WHITE, fg=MUTED,
+                             font=("Segoe UI", 9))
+        ai_status.pack(anchor="w", padx=24, pady=(10, 0))
+        def improve_with_ai():
+            category = entries["category"].get().strip()
+            location = entries["location"].get().strip()
+            desc = entries["description"].get("1.0", "end").strip()
+            if not category or not location or len(desc) < 10:
+                messagebox.showinfo("AidLink AI", "Choose a category and location, then write at least 10 characters first.")
+                return
+            ai_button.config(state="disabled", text="AI is working...")
+            ai_status.config(text="Reviewing your description. Please wait.")
+            def task():
+                try:
+                    result = ai.analyze_request(self.user["full_name"], category, location,
+                                                desc, self.language.get())
+                    def finish():
+                        ai_button.config(state="normal", text=self.tr("analyze"))
+                        revised = result.get("summary", "").strip()
+                        if revised:
+                            entries["description"].delete("1.0", "end")
+                            entries["description"].insert("1.0", revised + "\n\n" + desc)
+                        ai_status.config(text="AI suggestions added. Please review and edit before submitting.")
+                    self.root.after(0, finish)
+                except Exception as error:
+                    def fail():
+                        ai_status.config(text="AI could not complete: " + str(error))
+                        ai_button.config(state="normal", text=self.tr("analyze"))
+                    self.root.after(0, fail)
+            threading.Thread(target=task, daemon=True).start()
+        ai_button = self.button(panel, self.tr("analyze"), improve_with_ai, False)
+        ai_button.pack(anchor="w", padx=24, pady=(8, 0))
         def save():
             category = entries["category"].get().strip()
             location = entries["location"].get().strip()
