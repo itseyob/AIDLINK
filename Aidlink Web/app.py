@@ -1,12 +1,14 @@
+import csv
 import json
 import os
 import secrets
 import sqlite3
+from io import StringIO
 from datetime import datetime
 from functools import wraps
 from pathlib import Path
 
-from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
+from flask import Flask, abort, flash, g, make_response, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -523,11 +525,22 @@ def matches():
         if item["id"] in offered:
             continue
         score = 50
-        if profile and profile["location"] and profile["location"].lower() in item["location"].lower():
+        reasons = ["Your selected support category"]
+        donor_area = (profile["location"] or "").strip().casefold() if profile else ""
+        request_area = (item["location"] or "").strip().casefold()
+        if donor_area and request_area == donor_area:
             score += 35
-        if profile and item["category"] in profile["categories"]:
+            reasons.append("Same area as your donor profile")
+        elif donor_area and (donor_area in request_area or request_area in donor_area):
+            score += 20
+            reasons.append("Location text is similar to your donor profile")
+        elif donor_area:
+            reasons.append("Different area; check whether you can support it")
+        else:
+            reasons.append("Add your area to improve location matching")
+        if profile and item["category"] in [c.strip() for c in profile["categories"].split(",")]:
             score += 15
-        scored.append({"item": item, "score": min(score, 100)})
+        scored.append({"item": item, "score": min(score, 100), "reason": " · ".join(reasons)})
     scored.sort(key=lambda x: x["score"], reverse=True)
     return render_template("matches.html", matches=scored)
 
@@ -542,6 +555,28 @@ def admin():
                  "requests": conn.execute("SELECT COUNT(*) FROM requests").fetchone()[0],
                  "offers": conn.execute("SELECT COUNT(*) FROM help_offers").fetchone()[0]}
     return render_template("admin.html", users=users, requests=requests_list, stats=stats)
+
+
+@app.route("/admin/requests/export.csv")
+@roles_required("admin")
+def export_requests_csv():
+    """Download a CSV copy of request records for authorized administrators."""
+    output = StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["ID", "Requester", "Category", "Location", "Description",
+                     "Status", "Date submitted"])
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT id,full_name,category,location,description,status,date_submitted "
+            "FROM requests ORDER BY id DESC"
+        ).fetchall()
+    for row in rows:
+        writer.writerow([row["id"], row["full_name"], row["category"], row["location"],
+                         row["description"], row["status"], row["date_submitted"]])
+    response = make_response("\ufeff" + output.getvalue())
+    response.headers["Content-Type"] = "text/csv; charset=utf-8"
+    response.headers["Content-Disposition"] = 'attachment; filename="aidlink-requests.csv"'
+    return response
 
 
 @app.route("/admin/users/<int:user_id>/toggle", methods=["POST"])
