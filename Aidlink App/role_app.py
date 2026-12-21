@@ -185,7 +185,7 @@ class RolePortal:
             from app import AidLinkApp
             self.clear()
             self.root.title("AidLink | Administrator")
-            self.admin_app = AidLinkApp(self.root, on_sign_out=self._logout)
+            self.admin_app = AidLinkApp(self.root, on_sign_out=self._logout, current_user=self.user)
             return
         self._workspace()
 
