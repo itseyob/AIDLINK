@@ -47,8 +47,9 @@ SEARCH_PLACEHOLDER = "Search name, location, description..."
 #  MAIN APPLICATION CLASS
 # ============================================================
 class AidLinkApp:
-    def __init__(self, root):
+    def __init__(self, root, on_sign_out=None):
         self.root = root
+        self.on_sign_out = on_sign_out
         self.root.title("AidLink | AI Assistance")
         self.root.state("zoomed")          # Windows: open maximized
         self.root.minsize(1000, 650)
@@ -72,6 +73,15 @@ class AidLinkApp:
         "The app will use demo AI responses.\n"
         "Set the GROQ_API_KEY environment variable to enable real AI."
      )
+
+    def _sign_out(self):
+        """Ask for confirmation, then hand control back to the role portal."""
+        if not self.on_sign_out:
+            return
+        if messagebox.askyesno("Sign out", "Are you sure you want to sign out?"):
+            callback = self.on_sign_out
+            self.on_sign_out = None
+            callback()
 
     # ---------- Keyboard shortcuts ----------
     def _bind_shortcuts(self):
@@ -175,10 +185,18 @@ class AidLinkApp:
             title_area, text="Community support, made simple",
             bg=WHITE, fg=INK, font=("Segoe UI", 17, "bold")
         ).pack(anchor="w", pady=(2, 0))
+        if self.on_sign_out:
+            tk.Button(
+                self.topbar, text="Sign out", command=self._sign_out,
+                bg=GREEN_DARK, fg=WHITE, activebackground=GREEN_MAIN,
+                activeforeground=WHITE, relief="flat", borderwidth=0,
+                padx=16, pady=9, cursor="hand2",
+                font=("Segoe UI", 9, "bold")
+            ).pack(side="right", padx=(8, 24), pady=22)
         tk.Label(
             self.topbar, text="●  DESKTOP APP",
             bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8, "bold")
-        ).pack(side="right", padx=35)
+        ).pack(side="right", padx=12)
 
     def _sidebar_button(self, label, cmd):
         """Create a web-style sidebar navigation button."""
