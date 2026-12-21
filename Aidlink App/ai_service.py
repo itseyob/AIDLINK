@@ -123,6 +123,7 @@ def analyze_request(full_name, category, location, description, language="Englis
       next_steps, _demo
     """
 
+    language = "Amharic" if str(language).strip().lower() == "amharic" else "English"
     client = _client_or_none()
 
     if client is None:
@@ -144,7 +145,8 @@ def analyze_request(full_name, category, location, description, language="Englis
         "donors: suggest suitable donor types, not unverified named organizations. "
         "next_steps: give two or three practical, safe next steps. "
         "Do not approve requests, claim anyone is verified, or invent facts. "
-        "Write all human-readable field values in " + language + ". Preserve the category field as exactly Food, Money, or Clothes. " \n        "Do not add Markdown fences or text outside the JSON object."
+        "Write all human-readable field values in " + language + ". Preserve the category field as exactly Food, Money, or Clothes. "
+        "Do not add Markdown fences or text outside the JSON object."
     )
 
     user_prompt = (
