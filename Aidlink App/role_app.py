@@ -292,7 +292,12 @@ class RolePortal:
             tk.Label(card, text=f'#{item["id"]}  {item["category"]}  |  {item["location"]}  |  {item["status"]}',
                      bg=WHITE, fg=DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w", padx=18, pady=8)
             tk.Label(card, text=item["description"], bg=WHITE, fg=TEXT,
-                     wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
+                     wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 8))
+            history = features.request_history(item["id"])
+            if history:
+                timeline = "  →  ".join(row["new_status"] for row in history)
+                tk.Label(card, text="Status history: " + timeline, bg=WHITE, fg=MUTED,
+                         wraplength=900, justify="left").pack(anchor="w", padx=18, pady=(0, 10))
         self.button(body, self.tr("back"), self._workspace, False).pack(anchor="w", pady=15)
 
     def _donor_form(self):
