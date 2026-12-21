@@ -21,6 +21,7 @@ import database as db
 import ai_service as ai
 import reports
 import feature_store as features
+import ui_theme
 
 # ---------- Color palette (green & white) ----------
 # AidLink web-version visual system, translated into native Tkinter styles.
@@ -60,11 +61,14 @@ class AidLinkApp:
         db.init_db()
         features.init_features()
 
+        self.theme_name = ui_theme.load_theme()
+        self.theme_colors = ui_theme.palette(self.theme_name)
         self.current_screen = None
         self.selected_request_id = None
         self._analysis_running = False
 
         self._build_layout()
+        self._build_floating_assistant()
         self.show_dashboard()
         self._bind_shortcuts()
 
@@ -172,7 +176,7 @@ class AidLinkApp:
             font=("Segoe UI", 8, "bold")
         ).pack(side="bottom", pady=(0, 5))
 
-        self.content = tk.Frame(self.root, bg=GREY_BG)
+        self.content = tk.Frame(self.root, bg=self.theme_colors["background"])
         self.content.pack(side="right", fill="both", expand=True)
 
         # A slim top bar mirrors the website's header.
@@ -192,6 +196,13 @@ class AidLinkApp:
             title_area, text="Community support, made simple",
             bg=WHITE, fg=INK, font=("Segoe UI", 17, "bold")
         ).pack(anchor="w", pady=(2, 0))
+        self.theme_button = tk.Button(
+            self.topbar, text=("☾  Dark mode" if self.theme_name == "light" else "☀  Light mode"),
+            command=self._toggle_theme, bg=WHITE, fg=GREEN_DARK,
+            activebackground=MINT, relief="flat", borderwidth=0,
+            padx=12, pady=8, cursor="hand2", font=("Segoe UI", 9, "bold")
+        )
+        self.theme_button.pack(side="right", padx=8, pady=22)
         if self.on_sign_out:
             tk.Button(
                 self.topbar, text="Sign out", command=self._sign_out,
@@ -204,6 +215,63 @@ class AidLinkApp:
             self.topbar, text="●  DESKTOP APP",
             bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8, "bold")
         ).pack(side="right", padx=12)
+
+    def _build_floating_assistant(self):
+        """Persistent circular AI launcher, anchored to the bottom-right."""
+        self.assistant_button = tk.Button(
+            self.root, text="✦", command=self.show_chatbot,
+            bg=GREEN_MAIN, fg=WHITE, activebackground=GREEN_HOVER,
+            activeforeground=WHITE, relief="flat", bd=0,
+            font=("Segoe UI", 22, "bold"), cursor="hand2"
+        )
+        self.assistant_button.place(relx=1.0, rely=1.0, x=-28, y=-28,
+                                    anchor="se", width=58, height=58)
+        self.assistant_button.lift()
+
+    def _toggle_theme(self):
+        """Switch the desktop palette and remember the preference locally."""
+        self.theme_name = ui_theme.next_theme(self.theme_name)
+        ui_theme.save_theme(self.theme_name)
+        self.theme_colors = ui_theme.palette(self.theme_name)
+        colors = self.theme_colors
+        globals().update({
+            "GREEN_DARK": colors["sidebar"], "GREEN_MAIN": colors["primary"],
+            "GREEN_LIGHT": colors["accent"], "GREEN_HOVER": colors["sidebar_hover"],
+            "WHITE": colors["surface"], "GREY_BG": colors["background"],
+            "GREY_TEXT": colors["muted"], "BORDER": colors["border"],
+            "INK": colors["text"], "MINT": colors["surface_alt"],
+            "PANEL_BG": colors["surface"],
+        })
+        self._recolor_tree(self.root)
+        self.theme_button.configure(
+            text=("☾  Dark mode" if self.theme_name == "light" else "☀  Light mode"),
+            bg=colors["surface"], fg=colors["text"])
+        self.assistant_button.configure(bg=colors["primary"], fg="#FFFFFF")
+
+    def _recolor_tree(self, widget):
+        colors = self.theme_colors
+        try:
+            kind = widget.winfo_class()
+            if kind in ("Frame", "Labelframe"):
+                widget.configure(bg=colors["surface"] if widget.master and widget.master.winfo_class() not in ("Tk", "Toplevel") else colors["background"])
+            elif kind == "Label":
+                old = str(widget.cget("fg")).lower()
+                fg = colors["muted"] if old in ("#718078", "#687a70", "#8da99a") else colors["text"]
+                widget.configure(bg=colors["surface"], fg=fg)
+            elif kind in ("Text", "Entry", "Listbox"):
+                widget.configure(bg=colors["input"], fg=colors["text"], insertbackground=colors["text"])
+            elif kind == "Button":
+                old = str(widget.cget("bg")).lower()
+                if old in ("#153f32", "#123d32", "#1b4b3b"):
+                    widget.configure(bg=colors["sidebar"], fg="#FFFFFF")
+                elif old in ("#2e7657", "#218653", "#205744"):
+                    widget.configure(bg=colors["primary"], fg="#FFFFFF")
+                else:
+                    widget.configure(bg=colors["surface"], fg=colors["text"])
+        except tk.TclError:
+            pass
+        for child in widget.winfo_children():
+            self._recolor_tree(child)
 
     def _sidebar_button(self, label, cmd):
         """Create a web-style sidebar navigation button."""
