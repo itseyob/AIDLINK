@@ -1243,5 +1243,6 @@ class AidLinkApp:
 
 if __name__ == "__main__":
     root = tk.Tk()
-    app = AidLinkApp(root)
+    from role_app import start
+    app = start(root)
     root.mainloop()
