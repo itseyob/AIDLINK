@@ -48,9 +48,10 @@ SEARCH_PLACEHOLDER = "Search name, location, description..."
 #  MAIN APPLICATION CLASS
 # ============================================================
 class AidLinkApp:
-    def __init__(self, root, on_sign_out=None):
+    def __init__(self, root, on_sign_out=None, current_user=None):
         self.root = root
         self.on_sign_out = on_sign_out
+        self.current_user_id = (current_user or {}).get('id')
         self.root.title("AidLink | AI Assistance")
         self.root.state("zoomed")          # Windows: open maximized
         self.root.minsize(1000, 650)
