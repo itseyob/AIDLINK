@@ -162,6 +162,9 @@ def get_dashboard_stats():
         cur.execute("SELECT COUNT(*) FROM requests WHERE category = ?", (cat,))
         stats[cat.lower()] = cur.fetchone()[0]
 
+    cur.execute("SELECT COUNT(*) FROM donors")
+    stats["donors"] = cur.fetchone()[0]
+
     conn.close()
     return stats
 
@@ -218,3 +221,39 @@ def get_donor(donor_id):
     row = cur.fetchone()
     conn.close()
     return dict(row) if row else None
+
+
+
+def get_matching_donors(request_id):
+    """Return donors who support the request category, ranked by location fit."""
+    request = get_request(request_id)
+    if not request:
+        return []
+
+    wanted_category = request["category"].strip().casefold()
+    wanted_location = request["location"].strip().casefold()
+    matches = []
+
+    for donor in get_all_donors():
+        supported = {item.strip().casefold() for item in donor["categories"].split(",")}
+        if wanted_category not in supported:
+            continue
+
+        donor_location = (donor.get("location") or "").strip().casefold()
+        same_area = bool(
+            wanted_location and donor_location and
+            (wanted_location in donor_location or donor_location in wanted_location)
+        )
+        score = 100 if same_area else 70
+        reason = (
+            f"Supports {request['category']} and has a matching location."
+            if same_area else
+            f"Supports {request['category']}; location should be confirmed."
+        )
+        matches.append({
+            **donor,
+            "match_score": score,
+            "match_reason": reason,
+        })
+
+    return sorted(matches, key=lambda item: (-item["match_score"], item["name"].casefold()))
