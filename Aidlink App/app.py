@@ -144,6 +144,7 @@ class AidLinkApp:
             ("ⓘ   About", self.show_about),
             ("◎   Campaigns", self.show_campaigns),
             ("▤   Analytics", self.show_analytics),
+            ("♙   User accounts", self.show_user_accounts),
         ]
         self.nav_buttons = []
         for label, command in nav_items:
@@ -1244,6 +1245,41 @@ class AidLinkApp:
             daemon=True
         ).start()
     
+
+
+    def show_user_accounts(self):
+        """Administrator-only account overview and activation controls."""
+        self._set_screen("users")
+        self._clear_content()
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=30, pady=24)
+        tk.Label(page, text="User account management", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
+        tk.Label(page, text="Deactivate access when necessary. Account records are retained for audit purposes.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", pady=(4, 14))
+        rows = db.list_users_for_admin()
+        if not rows:
+            tk.Label(page, text="No user accounts found.", bg=GREY_BG, fg=GREY_TEXT).pack(anchor="w")
+        for user in rows:
+            card = tk.Frame(page, bg=WHITE, highlightthickness=1, highlightbackground=BORDER)
+            card.pack(fill="x", pady=4)
+            status = "Active" if user["is_active"] else "Deactivated"
+            tk.Label(card, text=f'{user["full_name"]}  ·  {user["role"].title()}  ·  {status}',
+                     bg=WHITE, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=14, pady=(10, 2))
+            tk.Label(card, text=f'{user["email"]}  ·  {user["preferred_language"]}  ·  Joined {user["created_at"]}',
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=14, pady=(0, 8))
+            def toggle(uid=user["id"], active=bool(user["is_active"])):
+                action = "deactivate" if active else "reactivate"
+                if not messagebox.askyesno("Confirm account change", f"Are you sure you want to {action} this account?"):
+                    return
+                try:
+                    db.set_user_active_for_admin(uid, not active, getattr(self, "current_user_id", -1))
+                    self.show_user_accounts()
+                except Exception as exc:
+                    messagebox.showerror("Account management", str(exc))
+            tk.Button(card, text="Deactivate" if user["is_active"] else "Reactivate",
+                      command=toggle, bg=GREEN_MAIN, fg=WHITE, relief="flat",
+                      padx=12, pady=6).pack(anchor="e", padx=14, pady=(0, 10))
 
     def show_chatbot(self):
         """Open the administrator's bilingual AidLink chat assistant."""
