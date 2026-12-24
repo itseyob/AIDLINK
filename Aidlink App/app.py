@@ -15,7 +15,7 @@ import threading
 import os
 import csv
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, simpledialog
 
 import database as db
 import ai_service as ai
@@ -53,19 +53,13 @@ class AidLinkApp:
 
         self.current_screen = None
         self.selected_request_id = None
+        self.current_user = None
+        self.dark_mode = False
+        self.language = "English"
 
         self._build_layout()
         self.show_welcome()
         self._bind_shortcuts()
-
-        # One-time demo-mode warning
-        if ai.is_demo_mode():
-         messagebox.showinfo(
-        "Demo Mode",
-        "No GROQ_API_KEY found in your environment.\n\n"
-        "The app will use demo AI responses.\n"
-        "Set the GROQ_API_KEY environment variable to enable real AI."
-     )
 
     # ---------- Keyboard shortcuts ----------
     def _bind_shortcuts(self):
@@ -101,17 +95,12 @@ class AidLinkApp:
             bg=GREEN_DARK, fg=GREEN_LIGHT, font=FONT_SMALL
         ).pack(pady=(0, 25))
 
-        nav_items = [
-            ("📊  Dashboard", self.show_dashboard),
-            ("📝  Submit Request", self.show_submit),
-            ("📋  All Requests", self.show_all_requests),
-            ("🎯  Campaigns & Contributions", self.show_campaigns),
-            ("🤖  AI Assist", self.show_ai_assist),
-        ]
-        for label, cmd in nav_items:
-            self._sidebar_button(label, cmd)
-
-        # About is anchored at the bottom; the mode indicator sits just above it.
+        self.nav_area = tk.Frame(self.sidebar, bg=GREEN_DARK)
+        self.nav_area.pack(fill="both", expand=True)
+        self._render_navigation()
+        self._sidebar_button("☼  Light / Dark", self.toggle_theme, side="bottom")
+        self._sidebar_button("🌐  English / አማርኛ", self.toggle_language, side="bottom")
+        self._sidebar_button("↪  Sign out", self.sign_out, side="bottom")
         self._sidebar_button("ℹ  About", self.show_about, side="bottom")
 
         mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
@@ -144,10 +133,10 @@ class AidLinkApp:
         self.chat_launcher.place(relx=0.985, rely=0.965, anchor="se")
         self.chat_launcher.lift()
 
-    def _sidebar_button(self, label, cmd, side="top"):
+    def _sidebar_button(self, label, cmd, side="top", parent=None):
         """Create a hover-aware sidebar button."""
         btn = tk.Button(
-            self.sidebar, text=label, command=cmd,
+            parent or self.sidebar, text=label, command=cmd,
             bg=GREEN_DARK, fg=WHITE, font=("Segoe UI", 11),
             relief="flat", anchor="w", padx=25, pady=12,
             activebackground=GREEN_HOVER, activeforeground=WHITE,
@@ -170,6 +159,123 @@ class AidLinkApp:
     # ============================================================
     #  ABOUT AIDLINK
     # ============================================================
+
+    def show_requester_home(self):
+        self._set_screen("requester_home")
+        self._clear_content()
+        user = self.current_user
+        requests = db.get_user_requests(user["id"])
+        tk.Label(self.content, text=f"Welcome, {user['full_name']}", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=28, pady=(28, 5))
+        tk.Label(self.content, text="Your assistance workspace", bg=GREY_BG,
+                 fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=28)
+        self._home_card("My requests", len(requests), f"{sum(1 for r in requests if r['status']=='Open')} open · {sum(1 for r in requests if r['status']=='Completed')} completed")
+        tk.Button(self.content, text="＋ Submit a request", command=self.show_submit,
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=18, pady=10).pack(anchor="w", padx=28, pady=12)
+        for req in requests[:8]:
+            self._mini_request_row(self.content, req)
+
+    def show_donor_home(self):
+        self._set_screen("donor_home")
+        self._clear_content()
+        user = self.current_user
+        offers = db.get_user_contributions(user["id"])
+        campaigns = db.get_campaigns()
+        tk.Label(self.content, text=f"Welcome, {user['full_name']}", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=28, pady=(28, 5))
+        tk.Label(self.content, text="Discover opportunities to support your community.", bg=GREY_BG,
+                 fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=28)
+        self._home_card("My contribution offers", len(offers), f"{sum(1 for o in offers if o['status']=='Pending')} pending review")
+        self._home_card("Active campaigns", len([c for c in campaigns if c["status"]=="Active"]), "Explore current community campaigns")
+        tk.Button(self.content, text="Explore Donor Network", command=self.show_donor_network,
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=18, pady=10).pack(anchor="w", padx=28, pady=12)
+
+    def _home_card(self, title, value, detail):
+        card = tk.Frame(self.content, bg=WHITE, highlightthickness=1, highlightbackground=BORDER, padx=18, pady=14)
+        card.pack(anchor="w", fill="x", padx=28, pady=8)
+        tk.Label(card, text=title, bg=WHITE, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w")
+        tk.Label(card, text=str(value), bg=WHITE, fg=GREEN_MAIN, font=("Segoe UI", 24, "bold")).pack(anchor="w")
+        tk.Label(card, text=detail, bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w")
+
+    def show_my_requests(self):
+        if not self._require_role("requester"):
+            return
+        self._set_screen("my_requests")
+        self._clear_content()
+        tk.Label(self.content, text="My Requests", bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
+        for req in db.get_user_requests(self.current_user["id"]):
+            self._mini_request_row(self.content, req)
+
+    def show_donor_network(self):
+        if not self._require_role("donor", "admin"):
+            return
+        self._set_screen("donor_network")
+        self._clear_content()
+        tk.Label(self.content, text="Donor Network · Open requests", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(22, 8))
+        tk.Label(self.content, text="Browse community needs. Contact and handover arrangements should be coordinated safely.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+        requests = [r for r in db.get_all_requests() if r["status"] == "Open"]
+        for req in requests:
+            self._mini_request_row(self.content, req)
+        if not requests:
+            tk.Label(self.content, text="No open requests are listed yet.", bg=GREY_BG,
+                     fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=15)
+
+    def show_my_contributions(self):
+        if not self._require_role("donor"):
+            return
+        self._set_screen("my_contributions")
+        self._clear_content()
+        tk.Label(self.content, text="My Contributions", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
+        for offer in db.get_user_contributions(self.current_user["id"]):
+            self._home_card(offer["campaign_title"], offer["contribution_type"],
+                            f"{offer['status']} · {offer['date_submitted']}")
+
+    def show_analytics(self):
+        if not self._require_role("admin"):
+            return
+        self._set_screen("analytics")
+        self._clear_content()
+        stats = db.get_dashboard_stats()
+        tk.Label(self.content, text="AidLink Analytics", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
+        for label, value in [("Total requests", stats["total"]), ("Open requests", stats["open"]),
+                             ("Completed requests", stats["completed"]), ("Registered accounts", db.count_users()),
+                             ("Campaigns", len(db.get_campaigns())), ("Contribution offers", len(db.get_contributions()))]:
+            self._home_card(label, value, "Current local database total")
+
+    def show_user_accounts(self):
+        if not self._require_role("admin"):
+            return
+        self._set_screen("users")
+        self._clear_content()
+        tk.Label(self.content, text="User Accounts", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
+        tree = ttk.Treeview(self.content, columns=("id","name","username","role","created"),
+                            show="headings", height=14)
+        for col, title, width in [("id","ID",55),("name","Full name",190),("username","Username",160),("role","Role",100),("created","Created",150)]:
+            tree.heading(col, text=title)
+            tree.column(col, width=width, anchor="w")
+        tree.pack(fill="both", expand=True, padx=25, pady=10)
+        for user in db.get_users():
+            tree.insert("", "end", iid=str(user["id"]),
+                        values=(user["id"], user["full_name"], user["username"], user["role"], user["date_created"]))
+        def remove():
+            selected = tree.selection()
+            if not selected:
+                return
+            uid = int(selected[0])
+            if uid == self.current_user["id"]:
+                messagebox.showwarning("Not allowed", "You cannot delete the account currently signed in.")
+                return
+            if messagebox.askyesno("Confirm", "Delete this account? Existing request and contribution history will remain."):
+                db.delete_user(uid)
+                self.show_user_accounts()
+        tk.Button(self.content, text="Delete selected account", command=remove,
+                  bg="#b91c1c", fg=WHITE, relief="flat", padx=14, pady=8).pack(anchor="e", padx=25, pady=12)
+
     def show_about(self):
         """Display basic information about the AidLink project."""
         self._set_screen("about")
@@ -286,99 +392,202 @@ class AidLinkApp:
         )
         return canvas
 
+    def _render_navigation(self):
+        for widget in self.nav_area.winfo_children():
+            widget.destroy()
+        role = self.current_user["role"] if self.current_user else None
+        items = [("📊  Dashboard", self.show_dashboard)]
+        if role == "requester":
+            items += [("📝  Submit Request", self.show_submit),
+                      ("📌  My Requests", self.show_my_requests),
+                      ("🎯  Campaigns", self.show_campaigns)]
+        elif role == "donor":
+            items += [("🤝  Donor Network", self.show_donor_network),
+                      ("🎯  Campaigns", self.show_campaigns),
+                      ("📈  My Contributions", self.show_my_contributions)]
+        elif role == "admin":
+            items += [("📋  All Requests", self.show_all_requests),
+                      ("🤝  Donor Network", self.show_donor_network),
+                      ("🎯  Campaigns", self.show_campaigns),
+                      ("📈  Analytics", self.show_analytics),
+                      ("👥  User Accounts", self.show_user_accounts),
+                      ("🤖  AI Assist", self.show_ai_assist)]
+        for label, command in items:
+            self._sidebar_button(label, command, parent=self.nav_area)
+
+    def _require_role(self, *roles):
+        if not self.current_user or self.current_user["role"] not in roles:
+            messagebox.showwarning("Access restricted", "This page is not available for your account.")
+            self.show_dashboard()
+            return False
+        return True
+
+    def _open_account_form(self, role, title):
+        win = tk.Toplevel(self.root)
+        win.title(title)
+        win.geometry("390x390")
+        win.transient(self.root)
+        win.grab_set()
+        win.configure(bg=WHITE)
+        tk.Label(win, text=title, bg=WHITE, fg=GREEN_DARK,
+                 font=("Segoe UI", 17, "bold")).pack(anchor="w", padx=25, pady=(22, 14))
+        fields = {}
+        for key, label, secret in [
+            ("name", "Full name", False), ("username", "Username", False),
+            ("password", "Password (at least 8 characters)", True),
+        ]:
+            tk.Label(win, text=label, bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_BODY).pack(anchor="w", padx=25, pady=(7, 2))
+            entry = tk.Entry(win, show="•" if secret else "", font=FONT_BODY,
+                             relief="solid", bd=1)
+            entry.pack(fill="x", padx=25, ipady=6)
+            fields[key] = entry
+        def save():
+            name = fields["name"].get().strip()
+            username = fields["username"].get().strip()
+            password = fields["password"].get()
+            if not name or not username or len(password) < 8:
+                messagebox.showwarning("Check details", "Enter all fields and use a password with at least 8 characters.", parent=win)
+                return
+            try:
+                db.create_user(name, username, password, role)
+            except Exception as exc:
+                messagebox.showerror("Could not create account", str(exc), parent=win)
+                return
+            messagebox.showinfo("Account created", "Your account has been created. Sign in to continue.", parent=win)
+            win.destroy()
+        tk.Button(win, text="Create account", command=save, bg=GREEN_MAIN,
+                  fg=WHITE, relief="flat", font=("Segoe UI", 10, "bold"),
+                  padx=18, pady=9).pack(anchor="e", padx=25, pady=22)
+
+    def setup_first_admin(self):
+        if db.count_users():
+            messagebox.showinfo("Administrator exists", "An administrator account has already been created.")
+            return
+        self._open_account_form("admin", "Set up the first administrator")
+
+    def register_account(self):
+        self._open_account_form("requester", "Create a requester account")
+        # The login screen also provides a separate donor registration action.
+
+    def register_donor(self):
+        self._open_account_form("donor", "Create a donor account")
+
+    def sign_in(self):
+        username = self.login_username.get().strip()
+        password = self.login_password.get()
+        user = db.authenticate_user(username, password)
+        if not user:
+            messagebox.showerror("Sign-in failed", "Username or password is incorrect.")
+            return
+        self.current_user = user
+        self.sidebar.pack(side="left", fill="y")
+        self.chat_launcher.place(relx=.985, rely=.965, anchor="se")
+        self._render_navigation()
+        self.show_dashboard()
+
+    def sign_out(self):
+        self.current_user = None
+        self.sidebar.pack_forget()
+        self.chat_launcher.place_forget()
+        self.show_welcome()
+
+    def toggle_theme(self):
+        global GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER, WHITE, GREY_BG, GREY_TEXT, BORDER
+        self.dark_mode = not self.dark_mode
+        if self.dark_mode:
+            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#10251b", "#2f9d61", "#b7f0ce", "#1e4932"
+            WHITE, GREY_BG, GREY_TEXT, BORDER = "#1d2b24", "#111b16", "#bdc9c0", "#34483b"
+        else:
+            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#14532D", "#15803D", "#BBF7D0", "#166534"
+            WHITE, GREY_BG, GREY_TEXT, BORDER = "#FFFFFF", "#F4F7F5", "#647067", "#DCE7DF"
+        self.root.configure(bg=GREY_BG)
+        self.sidebar.configure(bg=GREEN_DARK)
+        self.nav_area.configure(bg=GREEN_DARK)
+        self.content.configure(bg=GREY_BG)
+        if self.current_user:
+            self._render_navigation()
+            self.show_dashboard()
+        else:
+            self.show_welcome()
+
+    def toggle_language(self):
+        self.language = "Amharic" if self.language == "English" else "English"
+        messagebox.showinfo("Language", "Language preference: " + self.language +
+                            ". Main navigation and AI replies are being localized progressively.")
+        if self.current_user:
+            self._render_navigation()
+
     def show_welcome(self):
-        """Show a split welcome screen before entering the existing app."""
         self._set_screen("welcome")
         self._clear_content()
-
+        self.sidebar.pack_forget()
+        self.chat_launcher.place_forget()
         shell = tk.Frame(self.content, bg=WHITE)
         shell.pack(fill="both", expand=True, padx=22, pady=22)
-
-        left = tk.Frame(shell, bg="#14532d", width=460)
+        left = tk.Frame(shell, bg=GREEN_DARK, width=460)
         left.pack(side="left", fill="both", expand=True)
         left.pack_propagate(False)
+        brand = tk.Frame(left, bg=GREEN_DARK)
+        brand.pack(fill="both", expand=True, padx=42, pady=34)
+        self._draw_aidlink_logo(brand, size=112, background=GREEN_DARK)
+        tk.Label(brand, text="AidLink", bg=GREEN_DARK, fg=WHITE,
+                 font=("Segoe UI", 32, "bold")).pack(anchor="w", pady=(12, 4))
+        tk.Label(brand, text="Connecting Kindness. Changing Lives.",
+                 bg=GREEN_DARK, fg=GREEN_LIGHT, font=("Segoe UI", 14, "bold"),
+                 wraplength=350).pack(anchor="w", pady=(4, 18))
+        for line in ["Request essential support", "Discover ways to contribute",
+                     "Coordinate community campaigns"]:
+            tk.Label(brand, text="✦  " + line, bg=GREEN_DARK, fg=WHITE,
+                     font=FONT_BODY).pack(anchor="w", pady=8)
 
-        brand_area = tk.Frame(left, bg="#14532d")
-        brand_area.pack(fill="both", expand=True, padx=42, pady=34)
-
-        logo_wrap = tk.Frame(brand_area, bg="#14532d")
-        logo_wrap.pack(anchor="w", pady=(12, 22))
-        self._draw_aidlink_logo(logo_wrap, size=112)
-
-        tk.Label(
-            brand_area, text="AidLink",
-            bg="#14532d", fg="white",
-            font=("Segoe UI", 32, "bold")
-        ).pack(anchor="w")
-        tk.Label(
-            brand_area, text="Connecting Kindness. Changing Lives.",
-            bg="#14532d", fg="#D1FAE5",
-            font=("Segoe UI", 14, "bold"), wraplength=360, justify="left"
-        ).pack(anchor="w", pady=(8, 22))
-
-        highlights = [
-            ("01", "Connect people with essential support"),
-            ("02", "Organize food, money and clothing requests"),
-            ("03", "Use AI for clearer guidance and insights"),
-        ]
-        for number, label in highlights:
-            line = tk.Frame(brand_area, bg="#14532d")
-            line.pack(fill="x", anchor="w", pady=9)
-            tk.Label(
-                line, text=number, bg="#1F7A45", fg="#FFFFFF",
-                font=("Segoe UI", 9, "bold"), padx=9, pady=6
-            ).pack(side="left")
-            tk.Label(
-                line, text=label, bg="#14532d", fg="#ECFDF5",
-                font=("Segoe UI", 10), wraplength=290, justify="left"
-            ).pack(side="left", padx=12)
-
-        right = tk.Frame(shell, bg="#FFFFFF", width=430)
+        right = tk.Frame(shell, bg=WHITE, width=430)
         right.pack(side="right", fill="both", expand=True)
         right.pack_propagate(False)
+        card = tk.Frame(right, bg=WHITE)
+        card.place(relx=.5, rely=.5, anchor="center", relwidth=.78)
+        tk.Label(card, text="WELCOME BACK", bg=WHITE, fg=GREEN_MAIN,
+                 font=("Segoe UI", 9, "bold")).pack(anchor="w", pady=(0, 10))
+        tk.Label(card, text="Sign in to AidLink", bg=WHITE, fg=GREEN_DARK,
+                 font=("Segoe UI", 24, "bold")).pack(anchor="w")
+        tk.Label(card, text="Your account opens the right workspace for your role.",
+                 bg=WHITE, fg=GREY_TEXT, font=FONT_BODY, wraplength=340,
+                 justify="left").pack(anchor="w", pady=(8, 18))
+        tk.Label(card, text="Username", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        self.login_username = tk.Entry(card, font=FONT_BODY, relief="solid", bd=1)
+        self.login_username.pack(fill="x", pady=(3, 12), ipady=7)
+        tk.Label(card, text="Password", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        self.login_password = tk.Entry(card, show="•", font=FONT_BODY, relief="solid", bd=1)
+        self.login_password.pack(fill="x", pady=(3, 14), ipady=7)
+        tk.Button(card, text="Sign in  →", command=self.sign_in, bg=GREEN_MAIN,
+                  fg=WHITE, relief="flat", font=("Segoe UI", 11, "bold"),
+                  padx=20, pady=11).pack(fill="x", pady=(2, 10))
+        row = tk.Frame(card, bg=WHITE)
+        row.pack(fill="x", pady=4)
+        tk.Button(row, text="Requester registration", command=self.register_account,
+                  bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
+        tk.Button(row, text="Donor registration", command=self.register_donor,
+                  bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
+        if db.count_users() == 0:
+            tk.Button(card, text="First-time administrator setup",
+                      command=self.setup_first_admin, bg="#f3f4f6",
+                      fg="#374151", relief="flat", pady=8).pack(fill="x", pady=(10, 0))
+        tk.Label(card, text="Local desktop accounts · passwords are stored as salted hashes",
+                 bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8),
+                 wraplength=340).pack(anchor="w", pady=(12, 0))
 
-        welcome_card = tk.Frame(right, bg="#FFFFFF")
-        welcome_card.place(relx=.5, rely=.48, anchor="center", relwidth=.78)
-
-        tk.Label(
-            welcome_card, text="WELCOME TO AIDLINK",
-            bg="#FFFFFF", fg="#15803D",
-            font=("Segoe UI", 9, "bold")
-        ).pack(anchor="w", pady=(0, 12))
-        tk.Label(
-            welcome_card, text="Small acts.\nBig impact.",
-            bg="#FFFFFF", fg="#163A27",
-            font=("Segoe UI", 29, "bold"), justify="left"
-        ).pack(anchor="w")
-        tk.Label(
-            welcome_card,
-            text="A community assistance platform that helps organize needs, "
-                 "connect potential donors, and make support easier to coordinate.",
-            bg="#FFFFFF", fg="#647067",
-            font=("Segoe UI", 11), wraplength=340, justify="left"
-        ).pack(anchor="w", pady=(14, 26))
-
-        tk.Button(
-            welcome_card, text="Open AidLink  →",
-            command=self.show_dashboard,
-            bg="#15803D", fg="#FFFFFF",
-            activebackground="#166534", activeforeground="#FFFFFF",
-            font=("Segoe UI", 11, "bold"), relief="flat",
-            padx=24, pady=13, cursor="hand2", bd=0
-        ).pack(anchor="w")
-
-        tk.Label(
-            welcome_card,
-            text="Your workspace for community support",
-            bg="#FFFFFF", fg="#94A39A",
-            font=("Segoe UI", 9)
-        ).pack(anchor="w", pady=(18, 0))
 
     # ============================================================
     #  DASHBOARD
     # ============================================================
     def show_dashboard(self):
         """Dashboard with stat cards, bar chart, and recent requests."""
+        if not self.current_user:
+            return self.show_welcome()
+        if self.current_user["role"] == "requester":
+            return self.show_requester_home()
+        if self.current_user["role"] == "donor":
+            return self.show_donor_home()
         self._set_screen("dashboard")
         self._clear_content()
 
@@ -497,6 +706,8 @@ class AidLinkApp:
     # ============================================================
     def show_submit(self):
         """Form to submit a new assistance request."""
+        if not self._require_role("requester", "admin"):
+            return
         self._set_screen("submit")
         self._clear_content()
 
@@ -581,7 +792,8 @@ class AidLinkApp:
 
         campaign_choice = self.cmb_request_campaign.get()
         campaign_id = int(campaign_choice.split(":", 1)[0]) if campaign_choice and campaign_choice != "No campaign" else None
-        db.add_request(name, category, location, description, campaign_id)
+        owner_id = self.current_user["id"] if self.current_user and self.current_user["role"] == "requester" else None
+        db.add_request(name, category, location, description, campaign_id, owner_id)
         messagebox.showinfo("Success", "Request submitted successfully!")
         self.show_all_requests()
 
@@ -597,6 +809,8 @@ class AidLinkApp:
 
     def show_campaigns(self):
         """Campaign workspace: create campaigns, link requests, and record donor offers."""
+        if not self._require_role("admin", "donor", "requester"):
+            return
         self._set_screen("campaigns")
         self._clear_content()
 
@@ -623,7 +837,8 @@ class AidLinkApp:
         create = tk.LabelFrame(page, text="  Admin: Create a campaign  ",
                                bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
                                padx=16, pady=12)
-        create.pack(fill="x", padx=25, pady=10)
+        if self.current_user["role"] == "admin":
+            create.pack(fill="x", padx=25, pady=10)
         self.ent_campaign_title = tk.Entry(create, font=FONT_BODY, relief="solid", bd=1)
         self.ent_campaign_title.pack(fill="x", pady=5, ipady=5)
         self.ent_campaign_title.insert(0, "Campaign title")
@@ -694,7 +909,8 @@ class AidLinkApp:
         contribute = tk.LabelFrame(page, text="  Donor: Offer a contribution  ",
                                    bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
                                    padx=16, pady=12)
-        contribute.pack(fill="x", padx=25, pady=12)
+        if self.current_user["role"] in ("admin", "donor"):
+            contribute.pack(fill="x", padx=25, pady=12)
         self.cmb_donor_campaign = ttk.Combobox(
             contribute, values=self._campaign_choices(), state="readonly",
             font=FONT_BODY
@@ -811,8 +1027,10 @@ class AidLinkApp:
         self.show_campaigns()
 
     def _submit_contribution(self):
+        if not self._require_role("donor", "admin"):
+            return
         choice = self.cmb_donor_campaign.get().strip()
-        donor = self.ent_donor_name.get().strip()
+        donor = self.current_user["full_name"] if self.current_user["role"] == "donor" else self.ent_donor_name.get().strip()
         kind = self.cmb_contribution_type.get().strip()
         item = self.ent_contribution_item.get().strip()
         if not choice or choice == "No campaign":
@@ -837,7 +1055,8 @@ class AidLinkApp:
             note = ""
         target_label = self.cmb_donor_request.get().strip()
         request_id = self._donor_request_map.get(target_label)
-        db.add_contribution(campaign_id, donor, kind, amount, item, note, request_id)
+        donor_user_id = self.current_user["id"] if self.current_user["role"] == "donor" else None
+        db.add_contribution(campaign_id, donor, kind, amount, item, note, request_id, donor_user_id)
         messagebox.showinfo(
             "Offer submitted",
             "Your offer is saved as Pending until an admin reviews it. "
@@ -860,6 +1079,8 @@ class AidLinkApp:
     # ============================================================
     def show_all_requests(self):
         """Table of all requests with filters, search, and actions."""
+        if not self._require_role("admin"):
+            return
         self._set_screen("all")
         self._clear_content()
 
@@ -1356,6 +1577,8 @@ class AidLinkApp:
     # ============================================================
     def show_ai_assist(self):
         """Modern AI request-analysis workspace."""
+        if not self._require_role("admin"):
+            return
         self._set_screen("ai")
         self._clear_content()
 
