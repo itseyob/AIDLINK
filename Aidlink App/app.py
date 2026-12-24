@@ -671,6 +671,25 @@ class AidLinkApp:
             tk.Label(card, text=summary, bg=WHITE, fg=GREEN_MAIN,
                      font=("Segoe UI", 9, "bold")).pack(anchor="w")
 
+            linked_requests = db.get_requests_by_campaign(campaign["id"])
+            open_requests = [req for req in linked_requests if req["status"] == "Open"]
+            request_summary = f"Linked requests: {len(linked_requests)} total · {len(open_requests)} still open"
+            tk.Label(card, text=request_summary, bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_SMALL).pack(anchor="w", pady=(4, 0))
+            if linked_requests:
+                for req in linked_requests[:4]:
+                    status_color = GREEN_MAIN if req["status"] == "Open" else GREY_TEXT
+                    tk.Label(card,
+                             text=f"#{req['id']} · {req['category']} · {req['location']} · {req['status']}\n{req['description']}",
+                             bg=WHITE, fg=status_color, font=FONT_SMALL,
+                             wraplength=850, justify="left").pack(anchor="w", padx=10, pady=2)
+                if len(linked_requests) > 4:
+                    tk.Label(card, text=f"+ {len(linked_requests) - 4} more linked requests",
+                             bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", padx=10)
+            else:
+                tk.Label(card, text="No requests have been linked to this campaign yet.",
+                         bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(3, 0))
+
         # Donor contribution form.
         contribute = tk.LabelFrame(page, text="  Donor: Offer a contribution  ",
                                    bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
@@ -683,6 +702,16 @@ class AidLinkApp:
         self.cmb_donor_campaign.pack(fill="x", pady=5, ipady=4)
         if self.cmb_donor_campaign["values"]:
             self.cmb_donor_campaign.current(0)
+        tk.Label(contribute, text="Optionally choose a specific open request to support:",
+                 bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(5, 0))
+        self.cmb_donor_request = ttk.Combobox(
+            contribute, values=["General campaign support"], state="readonly",
+            font=FONT_BODY
+        )
+        self.cmb_donor_request.pack(fill="x", pady=5, ipady=4)
+        self.cmb_donor_campaign.bind("<<ComboboxSelected>>",
+                                     self._refresh_donor_request_choices)
+        self._refresh_donor_request_choices()
         donor_row = tk.Frame(contribute, bg=WHITE)
         donor_row.pack(fill="x", pady=4)
         self.ent_donor_name = tk.Entry(donor_row, font=FONT_BODY, relief="solid", bd=1)
@@ -716,12 +745,13 @@ class AidLinkApp:
         review = tk.Frame(page, bg=WHITE, highlightthickness=1,
                           highlightbackground=BORDER)
         review.pack(fill="both", expand=True, padx=25, pady=(0, 18))
-        cols = ("id", "campaign", "donor", "type", "offer", "status")
+        cols = ("id", "campaign", "target", "donor", "type", "offer", "status")
         self.contribution_tree = ttk.Treeview(review, columns=cols, show="headings",
                                               height=5, selectmode="browse")
         for col, label, width in [
-            ("id", "ID", 45), ("campaign", "Campaign", 180), ("donor", "Donor", 130),
-            ("type", "Type", 90), ("offer", "Offer", 220), ("status", "Status", 90)
+            ("id", "ID", 45), ("campaign", "Campaign", 150), ("target", "Linked request", 180),
+            ("donor", "Donor", 115), ("type", "Type", 80), ("offer", "Offer", 180),
+            ("status", "Status", 85)
         ]:
             self.contribution_tree.heading(col, text=label)
             self.contribution_tree.column(col, width=width, anchor="w")
@@ -731,8 +761,11 @@ class AidLinkApp:
         scroll.pack(side="right", fill="y")
         for offer in db.get_contributions():
             detail = f"{offer['amount']:,.2f}" if offer["contribution_type"] == "Money" else offer["item_description"]
+            target = (f"#{offer['request_id']} · {offer['request_category']}"
+                      if offer.get("request_id") and offer.get("request_category")
+                      else "General campaign")
             self.contribution_tree.insert("", "end", iid=str(offer["id"]),
-                values=(offer["id"], offer["campaign_title"], offer["donor_name"],
+                values=(offer["id"], offer["campaign_title"], target, offer["donor_name"],
                         offer["contribution_type"], detail, offer["status"]))
         actions = tk.Frame(page, bg=GREY_BG)
         actions.pack(fill="x", padx=25, pady=(0, 15))
@@ -740,6 +773,25 @@ class AidLinkApp:
                   bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
         tk.Button(actions, text="Decline selected", command=lambda: self._review_contribution("Declined"),
                   bg="#B45309", fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
+
+    def _refresh_donor_request_choices(self, event=None):
+        """Refresh target requests whenever the donor changes campaign."""
+        if not hasattr(self, "cmb_donor_request"):
+            return
+        choice = self.cmb_donor_campaign.get().strip()
+        if not choice or choice == "No campaign":
+            requests = []
+        else:
+            campaign_id = int(choice.split(":", 1)[0])
+            requests = [req for req in db.get_requests_by_campaign(campaign_id)
+                        if req["status"] == "Open"]
+        self._donor_request_map = {
+            f"#{req['id']} · {req['category']} · {req['location']} · {req['full_name']}": req["id"]
+            for req in requests
+        }
+        choices = ["General campaign support"] + list(self._donor_request_map.keys())
+        self.cmb_donor_request["values"] = choices
+        self.cmb_donor_request.current(0)
 
     def _create_campaign(self):
         title = self.ent_campaign_title.get().strip()
@@ -783,8 +835,14 @@ class AidLinkApp:
         note = self.txt_contribution_note.get("1.0", "end").strip()
         if note.startswith("Optional note"):
             note = ""
-        db.add_contribution(campaign_id, donor, kind, amount, item, note)
-        messagebox.showinfo("Offer submitted", "Your offer is saved as Pending until an admin reviews it.")
+        target_label = self.cmb_donor_request.get().strip()
+        request_id = self._donor_request_map.get(target_label)
+        db.add_contribution(campaign_id, donor, kind, amount, item, note, request_id)
+        messagebox.showinfo(
+            "Offer submitted",
+            "Your offer is saved as Pending until an admin reviews it. "
+            "The admin will coordinate the handover; the request is not completed automatically."
+        )
         self.show_campaigns()
 
     def _review_contribution(self, status):
