@@ -300,7 +300,7 @@ class AidLinkApp:
         body.pack(fill="both", expand=True, padx=16, pady=16)
         tk.Label(body, text=f"Request #{req['id']} · {req['category']}",
                  bg=WHITE, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
-        for label, value in (("Requester", req["full_name"]), ("Location", req["location]),
+        for label, value in (("Requester", req["full_name"]), ("Location", req["location"]),
                              ("Published", req["date_submitted"])):
             tk.Label(body, text=f"{label}: {value}", bg=WHITE, fg=GREY_TEXT,
                      font=FONT_BODY).pack(anchor="w", pady=(6, 0))
