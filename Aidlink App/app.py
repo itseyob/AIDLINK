@@ -983,7 +983,8 @@ class AidLinkApp:
                  bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
         review = tk.Frame(page, bg=WHITE, highlightthickness=1,
                           highlightbackground=BORDER)
-        review.pack(fill="both", expand=True, padx=25, pady=(0, 18))
+        if self.current_user["role"] == "admin":
+            review.pack(fill="both", expand=True, padx=25, pady=(0, 18))
         cols = ("id", "campaign", "target", "donor", "type", "offer", "status")
         self.contribution_tree = ttk.Treeview(review, columns=cols, show="headings",
                                               height=5, selectmode="browse")
@@ -1007,7 +1008,8 @@ class AidLinkApp:
                 values=(offer["id"], offer["campaign_title"], target, offer["donor_name"],
                         offer["contribution_type"], detail, offer["status"]))
         actions = tk.Frame(page, bg=GREY_BG)
-        actions.pack(fill="x", padx=25, pady=(0, 15))
+        if self.current_user["role"] == "admin":
+            actions.pack(fill="x", padx=25, pady=(0, 15))
         tk.Button(actions, text="Approve selected", command=lambda: self._review_contribution("Approved"),
                   bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
         tk.Button(actions, text="Decline selected", command=lambda: self._review_contribution("Declined"),
@@ -1033,6 +1035,8 @@ class AidLinkApp:
         self.cmb_donor_request.current(0)
 
     def _create_campaign(self):
+        if not self._require_role("admin"):
+            return
         title = self.ent_campaign_title.get().strip()
         description = self.ent_campaign_description.get("1.0", "end").strip()
         try:
@@ -1088,6 +1092,8 @@ class AidLinkApp:
         self.show_campaigns()
 
     def _review_contribution(self, status):
+        if not self._require_role("admin"):
+            return
         selected = self.contribution_tree.selection()
         if not selected:
             messagebox.showinfo("Select an offer", "Select a contribution offer first.")
