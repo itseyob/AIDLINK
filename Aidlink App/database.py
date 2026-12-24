@@ -9,6 +9,9 @@ add a request, read requests, update status, delete.
 """
 
 import sqlite3
+import hashlib
+import hmac
+import secrets
 from datetime import datetime
 
 DB_FILE = "aidlink.db"
@@ -70,25 +73,130 @@ def init_db():
     if "request_id" not in contribution_columns:
         cur.execute("ALTER TABLE contributions ADD COLUMN request_id INTEGER")
 
+    # Local accounts use salted PBKDF2 password hashes (never plaintext passwords).
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS users (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            full_name TEXT NOT NULL,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            password_salt TEXT NOT NULL,
+            role TEXT NOT NULL CHECK(role IN ('admin', 'requester', 'donor')),
+            date_created TEXT NOT NULL
+        )
+    """)
+
     # Add campaign_id to older request databases without deleting existing records.
     cur.execute("PRAGMA table_info(requests)")
     request_columns = [row[1] for row in cur.fetchall()]
     if "campaign_id" not in request_columns:
         cur.execute("ALTER TABLE requests ADD COLUMN campaign_id INTEGER")
+    if "requester_id" not in request_columns:
+        cur.execute("ALTER TABLE requests ADD COLUMN requester_id INTEGER")
+
+    cur.execute("PRAGMA table_info(contributions)")
+    contribution_columns = [row[1] for row in cur.fetchall()]
+    if "donor_user_id" not in contribution_columns:
+        cur.execute("ALTER TABLE contributions ADD COLUMN donor_user_id INTEGER")
+
     conn.commit()
     conn.close()
 
 
-def add_request(full_name, category, location, description, campaign_id=None):
+def count_users():
+    conn = get_connection()
+    count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+    conn.close()
+    return count
+
+
+def create_user(full_name, username, password, role):
+    if role not in ("admin", "requester", "donor"):
+        raise ValueError("Invalid account role.")
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                 bytes.fromhex(salt), 240000).hex()
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO users (full_name, username, password_hash, password_salt, role, date_created) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (full_name.strip(), username.strip().lower(), digest, salt, role,
+         datetime.now().strftime("%Y-%m-%d %H:%M"))
+    )
+    user_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return user_id
+
+
+def authenticate_user(username, password):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    row = conn.execute("SELECT * FROM users WHERE username = ?",
+                       (username.strip().lower(),)).fetchone()
+    conn.close()
+    if not row:
+        return None
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"),
+                                 bytes.fromhex(row["password_salt"]), 240000).hex()
+    if not hmac.compare_digest(digest, row["password_hash"]):
+        return None
+    return {key: row[key] for key in
+            ("id", "full_name", "username", "role", "date_created")}
+
+
+def get_users():
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(row) for row in conn.execute(
+        "SELECT id, full_name, username, role, date_created FROM users ORDER BY id"
+    ).fetchall()]
+    conn.close()
+    return rows
+
+
+def delete_user(user_id):
+    conn = get_connection()
+    conn.execute("DELETE FROM users WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+
+
+def get_user_requests(user_id):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(row) for row in conn.execute(
+        "SELECT * FROM requests WHERE requester_id = ? ORDER BY id DESC",
+        (user_id,)
+    ).fetchall()]
+    conn.close()
+    return rows
+
+
+def get_user_contributions(user_id):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(row) for row in conn.execute(
+        """SELECT contributions.*, campaigns.title AS campaign_title
+           FROM contributions JOIN campaigns ON campaigns.id = contributions.campaign_id
+           WHERE donor_user_id = ? ORDER BY contributions.id DESC""",
+        (user_id,)
+    ).fetchall()]
+    conn.close()
+    return rows
+
+
+def add_request(full_name, category, location, description, campaign_id=None, requester_id=None):
     """Insert a new request and return its new id."""
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     cur.execute(
         """INSERT INTO requests
-           (full_name, category, location, description, status, date_submitted, campaign_id)
-           VALUES (?, ?, ?, ?, 'Open', ?, ?)""",
-        (full_name, category, location, description, now, campaign_id),
+           (full_name, category, location, description, status, date_submitted, campaign_id, requester_id)
+           VALUES (?, ?, ?, ?, 'Open', ?, ?, ?)""",
+        (full_name, category, location, description, now, campaign_id, requester_id),
     )
     conn.commit()
     new_id = cur.lastrowid
@@ -199,15 +307,15 @@ def add_campaign(title, description, goal_amount):
     return campaign_id
 
 
-def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note, request_id=None):
+def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note, request_id=None, donor_user_id=None):
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("""
         INSERT INTO contributions
-        (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted, request_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted, request_id, donor_user_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     """, (campaign_id, donor_name, contribution_type, amount, item_description,
-          note, datetime.now().strftime("%Y-%m-%d %H:%M"), request_id))
+          note, datetime.now().strftime("%Y-%m-%d %H:%M"), request_id, donor_user_id))
     contribution_id = cur.lastrowid
     conn.commit()
     conn.close()
