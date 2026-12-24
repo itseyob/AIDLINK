@@ -12,9 +12,10 @@ import sqlite3
 import hashlib
 import hmac
 import secrets
+import os
 from datetime import datetime
 
-DB_FILE = "aidlink.db"
+DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "aidlink.db")
 
 
 def get_connection():
@@ -442,6 +443,17 @@ def get_campaign_raised(campaign_id):
     row = conn.execute("""
         SELECT COALESCE(SUM(amount), 0) FROM contributions
         WHERE campaign_id = ? AND contribution_type = 'Money' AND status = 'Approved'
+    """, (campaign_id,)).fetchone()
+    conn.close()
+    return float(row[0] or 0)
+
+
+def get_campaign_pending(campaign_id):
+    """Return the value of money offers awaiting administrator review."""
+    conn = get_connection()
+    row = conn.execute("""
+        SELECT COALESCE(SUM(amount), 0) FROM contributions
+        WHERE campaign_id = ? AND contribution_type = 'Money' AND status = 'Pending'
     """, (campaign_id,)).fetchone()
     conn.close()
     return float(row[0] or 0)
