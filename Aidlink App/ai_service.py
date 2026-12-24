@@ -19,7 +19,7 @@ except ImportError:
 
 
 # Groq configuration
-MODEL = "openai/gpt-oss-20b"
+MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
 
@@ -222,6 +222,67 @@ def analyze_request(full_name, category, location, description):
             "model availability, and package version. Details: " + str(e)
         ) from e
 
+
+
+def test_groq_connection():
+    """Check whether the configured Groq key and model can answer a tiny request."""
+    client = _client_or_none()
+    if client is None:
+        if not _openai_installed:
+            raise RuntimeError("The openai Python package is missing. Install dependencies from requirements.txt.")
+        raise RuntimeError("GROQ_API_KEY was not found. Add it to Aidlink App/.env.")
+    try:
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=[{"role": "user", "content": "Reply with exactly: AidLink AI connected."}],
+            temperature=0,
+            max_tokens=30,
+        )
+        answer = response.choices[0].message.content or ""
+        if not answer.strip():
+            raise RuntimeError("Groq returned an empty connection-test response.")
+        return answer.strip()
+    except Exception as exc:
+        raise RuntimeError(
+            f"Groq connection failed for model '{MODEL}'. "
+            "Check that your key is valid and the model is available to your account. "
+            f"Details: {exc}"
+        ) from exc
+
+
+def improve_request_description(description):
+    """Improve clarity without inventing facts or changing the request's meaning."""
+    client = _client_or_none()
+    if client is None:
+        raise RuntimeError("GROQ_API_KEY is missing or the OpenAI-compatible SDK is not installed.")
+    try:
+        response = client.chat.completions.create(
+            model=MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "You edit descriptions for a community assistance request. "
+                        "Rewrite the user's text to be clear, respectful, grammatical, "
+                        "and easy for a donor to understand. Preserve every stated fact. "
+                        "Do not invent quantities, names, dates, causes, diagnoses, "
+                        "financial details, or urgency. Do not add contact information. "
+                        "If a detail is unclear, leave it out rather than guessing. "
+                        "Return only the improved description in the same language as "
+                        "the original. Keep it concise and in first person where appropriate."
+                    ),
+                },
+                {"role": "user", "content": description},
+            ],
+            temperature=0.2,
+            max_tokens=450,
+        )
+        result = response.choices[0].message.content
+        if not result or not result.strip():
+            raise RuntimeError("The AI returned an empty improved description.")
+        return result.strip()
+    except Exception as exc:
+        raise RuntimeError(f"Could not improve the description: {exc}") from exc
 
 
 def chat_response(messages):
