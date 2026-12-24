@@ -112,16 +112,15 @@ class AidLinkApp:
         for label, cmd in nav_items:
             self._sidebar_button(label, cmd)
 
-        # Mode indicator at the bottom
+        # About is anchored at the bottom; the mode indicator sits just above it.
+        self._sidebar_button("ℹ  About", self.show_about, side="bottom")
+
         mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
         mode_color = "#ffb74d" if ai.is_demo_mode() else GREEN_LIGHT
         tk.Label(
             self.sidebar, text=mode,
             bg=GREEN_DARK, fg=mode_color, font=("Segoe UI", 9, "bold")
         ).pack(side="bottom", pady=15)
-
-        # About is the final item at the very bottom of the sidebar.
-        self._sidebar_button("ℹ  About", self.show_about, side="bottom")
 
         # Main content area
         self.content = tk.Frame(self.root, bg=GREY_BG)
