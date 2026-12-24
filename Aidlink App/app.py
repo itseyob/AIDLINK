@@ -112,9 +112,6 @@ class AidLinkApp:
         for label, cmd in nav_items:
             self._sidebar_button(label, cmd)
 
-        # About stays at the bottom, separate from the main navigation.
-        self._sidebar_button("ℹ  About", self.show_about, side="bottom")
-
         # Mode indicator at the bottom
         mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
         mode_color = "#ffb74d" if ai.is_demo_mode() else GREEN_LIGHT
@@ -122,6 +119,9 @@ class AidLinkApp:
             self.sidebar, text=mode,
             bg=GREEN_DARK, fg=mode_color, font=("Segoe UI", 9, "bold")
         ).pack(side="bottom", pady=15)
+
+        # About is the final item at the very bottom of the sidebar.
+        self._sidebar_button("ℹ  About", self.show_about, side="bottom")
 
         # Main content area
         self.content = tk.Frame(self.root, bg=GREY_BG)
@@ -602,7 +602,7 @@ class AidLinkApp:
         self._set_screen("campaigns")
         self._clear_content()
 
-        outer = tk.Frame(page, bg=GREY_BG)
+        outer = tk.Frame(self.content, bg=GREY_BG)
         outer.pack(fill="both", expand=True)
         canvas = tk.Canvas(outer, bg=GREY_BG, highlightthickness=0)
         scrollbar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
