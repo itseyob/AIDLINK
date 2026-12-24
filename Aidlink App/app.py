@@ -529,6 +529,23 @@ class AidLinkApp:
                              relief="solid", bd=1)
             entry.pack(fill="x", padx=25, ipady=6)
             fields[key] = entry
+        donor_fields = {}
+        if role == "donor":
+            for key, label in [
+                ("location", "City / area (optional)"),
+                ("interests", "What kinds of support can you offer? (optional)"),
+            ]:
+                tk.Label(win, text=label, bg=WHITE, fg=GREY_TEXT,
+                         font=FONT_BODY).pack(anchor="w", padx=25, pady=(7, 2))
+                entry = tk.Entry(win, font=FONT_BODY, relief="solid", bd=1)
+                entry.pack(fill="x", padx=25, ipady=6)
+                donor_fields[key] = entry
+            tk.Label(win, text="Short donor profile (optional)", bg=WHITE,
+                     fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=(7, 2))
+            donor_fields["bio"] = tk.Text(win, height=3, font=FONT_BODY, relief="solid", bd=1)
+            donor_fields["bio"].pack(fill="x", padx=25)
+            win.geometry("430x590")
+
         def save():
             name = fields["name"].get().strip()
             username = fields["username"].get().strip()
@@ -537,7 +554,12 @@ class AidLinkApp:
                 messagebox.showwarning("Check details", "Enter all fields and use a password with at least 8 characters.", parent=win)
                 return
             try:
-                db.create_user(name, username, password, role)
+                db.create_user(
+                    name, username, password, role,
+                    donor_fields["location"].get() if role == "donor" else "",
+                    donor_fields["bio"].get("1.0", "end").strip() if role == "donor" else "",
+                    donor_fields["interests"].get() if role == "donor" else ""
+                )
             except Exception as exc:
                 messagebox.showerror("Could not create account", str(exc), parent=win)
                 return
@@ -852,8 +874,13 @@ class AidLinkApp:
                                      bd=1, width=60)
         self.ent_location.grid(row=5, column=0, sticky="we", pady=(0, 15), ipady=5)
 
-        tk.Label(fields, text="Description of the Problem *", bg=WHITE,
-                 fg="#333", font=FONT_BODY).grid(row=6, column=0, sticky="w", pady=(0, 4))
+        desc_head = tk.Frame(fields, bg=WHITE)
+        desc_head.grid(row=6, column=0, sticky="we", pady=(0, 4))
+        tk.Label(desc_head, text="Description of the Problem *", bg=WHITE,
+                 fg="#333", font=FONT_BODY).pack(side="left")
+        tk.Button(desc_head, text="✦ Improve with AI", command=self._improve_request_description,
+                  bg=GREEN_LIGHT, fg=GREEN_DARK, relief="flat", padx=10, pady=5,
+                  font=("Segoe UI", 9, "bold")).pack(side="right")
         self.txt_desc = tk.Text(fields, height=6, width=60, font=FONT_BODY,
                                 relief="solid", bd=1)
         self.txt_desc.grid(row=7, column=0, sticky="we", pady=(0, 15))
@@ -875,6 +902,80 @@ class AidLinkApp:
             relief="flat", padx=20, pady=10, cursor="hand2",
             activebackground=GREEN_HOVER, activeforeground=WHITE, borderwidth=0
         ).pack(anchor="e", padx=25, pady=(0, 25))
+
+    def show_edit_request(self, request_id):
+        if not self._require_role("requester"):
+            return
+        req = db.get_request(request_id)
+        if not req or req.get("requester_id") != self.current_user["id"]:
+            messagebox.showerror("Not available", "This request does not belong to your account.")
+            return
+        if req["status"] != "Open" or db.has_linked_contribution(request_id):
+            messagebox.showwarning("Request locked", "A donor offer is linked or the request is no longer open. Editing is disabled.")
+            self.show_my_requests()
+            return
+        self._set_screen("edit_request")
+        self._clear_content()
+        tk.Label(self.content, text=f"Edit Request #{request_id}", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=15)
+        form = tk.Frame(self.content, bg=WHITE, padx=20, pady=18)
+        form.pack(fill="x", padx=25, pady=10)
+        tk.Label(form, text="Category", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        category = ttk.Combobox(form, values=["Food", "Money", "Clothes"], state="readonly")
+        category.pack(fill="x", pady=(3, 10))
+        category.set(req["category"])
+        tk.Label(form, text="Location", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        location = tk.Entry(form, font=FONT_BODY)
+        location.pack(fill="x", pady=(3, 10), ipady=5)
+        location.insert(0, req["location"])
+        tk.Label(form, text="Description", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        description = tk.Text(form, height=7, font=FONT_BODY)
+        description.pack(fill="x", pady=(3, 10))
+        description.insert("1.0", req["description"])
+        tk.Label(form, text="Campaign", bg=WHITE, fg=GREY_TEXT).pack(anchor="w")
+        campaign = ttk.Combobox(form, values=self._campaign_choices(), state="readonly")
+        campaign.pack(fill="x", pady=(3, 12))
+        campaign.set(f"{req['campaign_id']}: " + next((c["title"] for c in db.get_campaigns() if c["id"] == req.get("campaign_id")), "Campaign") if req.get("campaign_id") else "No campaign")
+        def save():
+            cat, loc, desc = category.get().strip(), location.get().strip(), description.get("1.0", "end").strip()
+            if not cat or not loc or len(desc) < 10:
+                messagebox.showwarning("Check details", "Choose a category, enter a location, and provide at least 10 description characters.")
+                return
+            choice = campaign.get().strip()
+            campaign_id = int(choice.split(":", 1)[0]) if choice and choice != "No campaign" else None
+            changed = db.update_request(request_id, self.current_user["id"], cat, loc, desc, campaign_id)
+            if changed:
+                messagebox.showinfo("Saved", "Your request has been updated.")
+            else:
+                messagebox.showwarning("Request locked", "A donor offer may have arrived while editing. No changes were saved.")
+            self.show_my_requests()
+        tk.Button(form, text="Save changes", command=save, bg=GREEN_MAIN, fg=WHITE,
+                  relief="flat", padx=16, pady=9).pack(anchor="e")
+
+    def _improve_request_description(self):
+        draft = self.txt_desc.get("1.0", "end").strip()
+        if len(draft) < 10:
+            messagebox.showinfo("Add a little detail", "Write a few sentences about the support needed first.")
+            return
+        self.description_ai_button = None
+        def worker():
+            try:
+                improved = ai.improve_request_description(draft)
+                self.root.after(0, lambda: self._apply_improved_description(improved, None))
+            except Exception as exc:
+                self.root.after(0, lambda err=str(exc): self._apply_improved_description(None, err))
+        threading.Thread(target=worker, daemon=True).start()
+        messagebox.showinfo("AI writing assistant", "Improving your description. The text will be updated when ready.")
+
+    def _apply_improved_description(self, improved, error):
+        if error:
+            messagebox.showerror("AI writing assistant", "Could not improve the description.\n" + error)
+            return
+        try:
+            self.txt_desc.delete("1.0", "end")
+            self.txt_desc.insert("1.0", improved)
+        except tk.TclError:
+            pass
 
     def _submit_request(self):
         """Validate the form and save a new request to the database."""
@@ -904,7 +1005,10 @@ class AidLinkApp:
         owner_id = self.current_user["id"] if self.current_user and self.current_user["role"] == "requester" else None
         db.add_request(name, category, location, description, campaign_id, owner_id)
         messagebox.showinfo("Success", "Request submitted successfully!")
-        self.show_all_requests()
+        if self.current_user and self.current_user["role"] == "requester":
+            self.show_my_requests()
+        else:
+            self.show_dashboard()
 
 
     # ============================================================
