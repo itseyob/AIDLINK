@@ -210,7 +210,7 @@ class AidLinkApp:
                  fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=28)
         self._home_card("My contribution offers", len(offers), f"{sum(1 for o in offers if o['status']=='Pending')} pending review")
         self._home_card("Active campaigns", len([c for c in campaigns if c["status"]=="Active"]), "Explore current community campaigns")
-        tk.Button(self.content, text="Explore Donor Network", command=self.show_donor_network,
+        tk.Button(self.content, text="Browse assistance requests", command=self.show_donor_requests,
                   bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=18, pady=10).pack(anchor="w", padx=28, pady=12)
 
     def _home_card(self, title, value, detail):
@@ -250,14 +250,145 @@ class AidLinkApp:
                 tk.Label(card, text="🔒 " + reason, bg=WHITE, fg=GREY_TEXT,
                          font=FONT_SMALL).pack(anchor="w")
 
+    def show_donor_requests(self):
+        """Let donors browse requester-created open offers and contribute directly."""
+        if not self._require_role("donor"):
+            return
+        self._set_screen("donor_requests")
+        self._clear_content()
+        tk.Label(self.content, text="Open Assistance Requests", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 8))
+        tk.Label(self.content, text="Review requests published by community members. Open a request to read the details and make a contribution offer.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY, wraplength=900,
+                 justify="left").pack(anchor="w", padx=25, pady=(0, 12))
+        requests = db.get_open_requests_for_donors()
+        if not requests:
+            tk.Label(self.content, text="There are no open requests right now.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=18)
+        for req in requests:
+            card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                            highlightbackground=BORDER, padx=16, pady=12)
+            card.pack(fill="x", padx=25, pady=6)
+            tk.Label(card, text=f"#{req['id']} · {req['category']} · {req['location']}",
+                     bg=WHITE, fg=GREEN_DARK, font=("Segoe UI", 11, "bold")).pack(anchor="w")
+            tk.Label(card, text=f"Requested by {req['full_name']} · {req['date_submitted']}",
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(3, 5))
+            preview = req["description"]
+            tk.Label(card, text=preview[:260] + ("…" if len(preview) > 260 else ""),
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_BODY,
+                     wraplength=900, justify="left").pack(anchor="w")
+            tk.Button(card, text="View details & contribute",
+                      command=lambda rid=req["id"]: self._show_donor_request_detail(rid),
+                      bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=13, pady=7
+                      ).pack(anchor="e", pady=(8, 0))
+
+    def _show_donor_request_detail(self, request_id):
+        if not self._require_role("donor"):
+            return
+        req = db.get_request(request_id)
+        if not req or req["status"] != "Open":
+            messagebox.showinfo("Request unavailable", "This request is no longer open.")
+            self.show_donor_requests()
+            return
+        win = tk.Toplevel(self.root)
+        win.title(f"Request #{request_id}")
+        win.geometry("560x560")
+        win.minsize(460, 450)
+        win.configure(bg=GREY_BG)
+        win.transient(self.root)
+        body = tk.Frame(win, bg=WHITE, padx=22, pady=18)
+        body.pack(fill="both", expand=True, padx=16, pady=16)
+        tk.Label(body, text=f"Request #{req['id']} · {req['category']}",
+                 bg=WHITE, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
+        for label, value in (("Requester", req["full_name"]), ("Location", req["location]),
+                             ("Published", req["date_submitted"])):
+            tk.Label(body, text=f"{label}: {value}", bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_BODY).pack(anchor="w", pady=(6, 0))
+        tk.Label(body, text="Description", bg=WHITE, fg=GREEN_DARK,
+                 font=FONT_H2).pack(anchor="w", pady=(14, 4))
+        description = tk.Text(body, height=9, wrap="word", font=FONT_BODY,
+                              bg="#f7faf8", fg="#263238", relief="flat")
+        description.pack(fill="both", expand=True)
+        description.insert("1.0", req["description"])
+        description.config(state="disabled")
+        tk.Button(body, text="＋ Make a contribution offer",
+                  command=lambda: self._open_direct_contribution(req, win),
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=16, pady=10
+                  ).pack(anchor="e", pady=(14, 0))
+
+    def _open_direct_contribution(self, req, detail_window=None):
+        if not self._require_role("donor"):
+            return
+        win = tk.Toplevel(self.root)
+        win.title("Make a contribution offer")
+        win.geometry("460x500")
+        win.configure(bg=WHITE)
+        win.transient(self.root)
+        win.grab_set()
+        tk.Label(win, text=f"Offer support for request #{req['id']}",
+                 bg=WHITE, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=22, pady=(20, 12))
+        tk.Label(win, text="Contribution type", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_BODY).pack(anchor="w", padx=22)
+        kind = ttk.Combobox(win, values=["Money", "Food", "Clothes", "Other"],
+                            state="readonly", font=FONT_BODY)
+        kind.set("Money")
+        kind.pack(fill="x", padx=22, pady=(4, 10), ipady=4)
+        tk.Label(win, text="Amount (for money offers)", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_BODY).pack(anchor="w", padx=22)
+        amount = tk.Entry(win, font=FONT_BODY, relief="solid", bd=1)
+        amount.pack(fill="x", padx=22, pady=(4, 10), ipady=5)
+        tk.Label(win, text="Describe the goods / items (for non-money offers)",
+                 bg=WHITE, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=22)
+        item = tk.Entry(win, font=FONT_BODY, relief="solid", bd=1)
+        item.pack(fill="x", padx=22, pady=(4, 10), ipady=5)
+        tk.Label(win, text="Note (optional)", bg=WHITE, fg=GREY_TEXT,
+                 font=FONT_BODY).pack(anchor="w", padx=22)
+        note = tk.Text(win, height=4, font=FONT_BODY, relief="solid", bd=1)
+        note.pack(fill="x", padx=22, pady=(4, 12))
+
+        def submit():
+            selected_kind = kind.get().strip()
+            try:
+                value = float(amount.get().strip()) if selected_kind == "Money" else 0
+                if selected_kind == "Money" and value <= 0:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning("Invalid amount", "Enter an amount greater than zero.", parent=win)
+                return
+            goods = item.get().strip()
+            if selected_kind != "Money" and not goods:
+                messagebox.showwarning("Describe your offer", "Describe the goods you can offer.", parent=win)
+                return
+            latest = db.get_request(req["id"])
+            if not latest or latest["status"] != "Open":
+                messagebox.showwarning("Request closed", "This request is no longer accepting offers.", parent=win)
+                win.destroy()
+                return
+            db.add_contribution(
+                latest.get("campaign_id"), self.current_user["full_name"],
+                selected_kind, value, goods, note.get("1.0", "end").strip(),
+                request_id=latest["id"], donor_user_id=self.current_user["id"]
+            )
+            messagebox.showinfo("Offer submitted",
+                                "Your offer has been linked to this request and is pending administrator review.",
+                                parent=win)
+            win.destroy()
+            if detail_window is not None:
+                detail_window.destroy()
+            self.show_donor_requests()
+
+        tk.Button(win, text="Submit offer", command=submit,
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=18, pady=9
+                  ).pack(anchor="e", padx=22, pady=12)
+
     def show_donor_network(self):
-        if not self._require_role("requester", "donor", "admin"):
+        if not self._require_role("admin"):
             return
         self._set_screen("donor_network")
         self._clear_content()
-        tk.Label(self.content, text="Donor Network · Donor profiles", bg=GREY_BG,
+        tk.Label(self.content, text="Donor Network · Administrator view", bg=GREY_BG,
                  fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(18, 8))
-        tk.Label(self.content, text="Discover community members who have chosen to create a donor profile. No private contact details are displayed.",
+        tk.Label(self.content, text="Administrator-only directory with donor account and profile information. Passwords and password hashes are never displayed.",
                  bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY, wraplength=850,
                  justify="left").pack(anchor="w", padx=25, pady=(0, 10))
         profiles = db.get_donor_profiles()
@@ -267,6 +398,10 @@ class AidLinkApp:
             card.pack(fill="x", padx=25, pady=6)
             tk.Label(card, text="🤝  " + profile["full_name"], bg=WHITE,
                      fg=GREEN_DARK, font=("Segoe UI", 12, "bold")).pack(anchor="w")
+            tk.Label(card, text="Username: " + (profile.get("username") or ""),
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(3, 0))
+            tk.Label(card, text="Joined: " + (profile.get("date_created") or ""),
+                     bg=WHITE, fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w")
             if profile.get("donor_location"):
                 tk.Label(card, text="📍 " + profile["donor_location"], bg=WHITE,
                          fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(4, 0))
@@ -471,11 +606,10 @@ class AidLinkApp:
         if role == "requester":
             items += [("📝  Submit Request", self.show_submit),
                       ("📌  My Requests", self.show_my_requests),
-                      ("🤝  Donor Network", self.show_donor_network),
                       ("🎯  Campaigns", self.show_campaigns),
                       ("🤖  AI Assist", self.show_ai_assist)]
         elif role == "donor":
-            items += [("🤝  Donor Network", self.show_donor_network),
+            items += [("🔎  Browse Requests", self.show_donor_requests),
                       ("🎯  Campaigns", self.show_campaigns),
                       ("📈  My Contributions", self.show_my_contributions)]
         elif role == "admin":
@@ -490,6 +624,7 @@ class AidLinkApp:
                 "📊  Dashboard": "📊  ዳሽቦርድ",
                 "📝  Submit Request": "📝  የእርዳታ ጥያቄ",
                 "📌  My Requests": "📌  የእኔ ጥያቄዎች",
+                "🔎  Browse Requests": "🔎 ጥያቄዎችን ይመልከቱ",
                 "📋  All Requests": "📋  ሁሉም ጥያቄዎች",
                 "🤝  Donor Network": "🤝 የለጋሾች አውታረ መረብ",
                 "🎯  Campaigns": "🎯 ዘመቻዎች",
@@ -625,6 +760,7 @@ class AidLinkApp:
                 "dashboard": self.show_dashboard,
                 "my_requests": self.show_my_requests,
                 "donor_network": self.show_donor_network,
+                "donor_requests": self.show_donor_requests,
                 "campaigns": self.show_campaigns,
                 "my_contributions": self.show_my_contributions,
                 "analytics": self.show_analytics,
@@ -1531,178 +1667,87 @@ class AidLinkApp:
     #  FLOATING AIDLINK CHATBOT
     # ============================================================
     def open_chatbot(self):
-        """Open the floating conversational AidLink assistant."""
-        if getattr(self, "chat_window", None) is not None:
+        """Open a reliable floating chatbot with a permanently visible composer."""
+        existing = getattr(self, "chat_window", None)
+        if existing is not None:
             try:
-                if self.chat_window.winfo_exists():
-                    self.chat_window.lift()
-                    self.chat_window.focus_force()
+                if existing.winfo_exists():
+                    existing.deiconify()
+                    existing.lift()
+                    existing.focus_force()
+                    self.chat_input.focus_set()
                     return
             except tk.TclError:
                 pass
-
         window = tk.Toplevel(self.root)
         self.chat_window = window
         window.title("AidLink Chatbot")
-        window.geometry("560x740")
-        window.minsize(460, 600)
+        window.geometry("560x720")
+        window.minsize(460, 560)
         window.configure(bg="#f2f6f3")
         window.transient(self.root)
-
-        history = [{
-            "role": "assistant",
-            "content": (
-                "Hello! I'm your AidLink assistant. I can guide you through "
-                "submitting requests, understanding donations, and using the app. "
-                "You can write in English or Amharic."
-            ),
-        }]
-        self.chat_messages = history
-
-        header = tk.Frame(window, bg=GREEN_DARK, padx=20, pady=16)
-        header.pack(fill="x")
-        tk.Label(
-            header, text="🤖  AidLink Chatbot",
-            bg=GREEN_DARK, fg="white",
-            font=("Segoe UI", 17, "bold"),
-        ).pack(anchor="w")
-        tk.Label(
-            header, text="Your community support assistant",
-            bg=GREEN_DARK, fg="#d1fae5",
-            font=("Segoe UI", 9),
-        ).pack(anchor="w", pady=(3, 0))
-
-        header_actions = tk.Frame(header, bg="#14532d")
-        header_actions.place(relx=1.0, rely=0.05, anchor="ne")
-        tk.Button(
-            header_actions, text="Clear",
-            command=self._clear_chat_history,
-            bg="#1f7a45", fg="white", activebackground="#166534",
-            relief="flat", bd=0, padx=10, pady=5,
-            font=("Segoe UI", 8, "bold"), cursor="hand2"
-        ).pack(side="left", padx=(0, 6))
-        tk.Button(
-            header_actions, text="—",
-            command=window.iconify,
-            bg="#1f7a45", fg="white", activebackground="#166534",
-            relief="flat", bd=0, padx=10, pady=5,
-            font=("Segoe UI", 9, "bold"), cursor="hand2"
-        ).pack(side="left")
-
-        quick_prompts = tk.Frame(window, bg="#f2f6f3")
-        quick_prompts.pack(fill="x", padx=14, pady=(9, 0))
-        for prompt in (
-            "How do I submit a request?",
-            "How can I help as a donor?",
-            "What can AI Assist do?"
-        ):
-            tk.Button(
-                quick_prompts, text=prompt,
-                command=lambda p=prompt: self._use_chat_prompt(p),
-                bg="#e8f5ec", fg="#14532d",
-                activebackground="#d1fae5", activeforeground="#14532d",
-                relief="flat", bd=0, padx=8, pady=6,
-                font=("Segoe UI", 8), cursor="hand2"
-            ).pack(side="left", padx=(0, 6))
-
-        chat_card = tk.Frame(
-            window, bg="white",
-            highlightthickness=1, highlightbackground="#dce7df",
-        )
-        chat_card.pack(fill="both", expand=True, padx=14, pady=(14, 10))
-
-        self.chat_display = tk.Text(
-            chat_card, wrap="word", state="disabled",
-            bg="white", fg="#1f2937",
-            font=("Segoe UI", 10), relief="flat",
-            padx=14, pady=14, spacing3=7,
-        )
-        chat_scroll = ttk.Scrollbar(
-            chat_card, orient="vertical", command=self.chat_display.yview
-        )
-        self.chat_display.configure(yscrollcommand=chat_scroll.set)
-        self.chat_display.pack(side="left", fill="both", expand=True)
-        chat_scroll.pack(side="right", fill="y")
-        self.chat_display.tag_configure(
-            "bot_name", foreground="#15803d",
-            font=("Segoe UI", 9, "bold"), spacing1=8,
-        )
-        self.chat_display.tag_configure(
-            "user_name", foreground="#2563eb",
-            font=("Segoe UI", 9, "bold"), spacing1=8,
-        )
-        self.chat_display.tag_configure(
-            "bot_text", foreground="#263238",
-            font=("Segoe UI", 10), lmargin1=8, lmargin2=8,
-        )
-        self.chat_display.tag_configure(
-            "user_text", foreground="#1e3a8a",
-            font=("Segoe UI", 10), lmargin1=8, lmargin2=8,
-        )
-
-        composer = tk.Frame(window, bg="#f2f6f3", padx=14, pady=8)
-        composer.pack(fill="x", side="bottom")
+        window.grid_columnconfigure(0, weight=1)
+        window.grid_rowconfigure(2, weight=1)
+        self.chat_messages = [{"role": "assistant", "content":
+            "Hello! I'm your AidLink assistant. Ask me about requests, campaigns, contributions, or using the app. Write in English or Amharic."}]
+        header = tk.Frame(window, bg=GREEN_DARK, padx=18, pady=13)
+        header.grid(row=0, column=0, sticky="ew")
+        tk.Label(header, text="🤖  AidLink Chatbot", bg=GREEN_DARK, fg=WHITE,
+                 font=("Segoe UI", 16, "bold")).pack(side="left")
+        tk.Button(header, text="Clear", command=self._clear_chat_history,
+                  bg="#1f7a45", fg=WHITE, relief="flat", bd=0,
+                  padx=10, pady=5).pack(side="right", padx=(5, 0))
+        tk.Button(header, text="—", command=window.iconify,
+                  bg="#1f7a45", fg=WHITE, relief="flat", bd=0,
+                  padx=10, pady=5).pack(side="right")
+        quick = tk.Frame(window, bg="#f2f6f3", padx=12, pady=7)
+        quick.grid(row=1, column=0, sticky="ew")
+        for prompt in ("How do I submit a request?", "How can I contribute?", "What can AI Assist do?"):
+            tk.Button(quick, text=prompt, command=lambda p=prompt: self._use_chat_prompt(p),
+                      bg="#e8f5ec", fg="#14532d", relief="flat", bd=0,
+                      padx=7, pady=5, font=("Segoe UI", 8)).pack(side="left", padx=(0, 5))
+        chat_card = tk.Frame(window, bg=WHITE, highlightthickness=1,
+                             highlightbackground="#dce7df")
+        chat_card.grid(row=2, column=0, sticky="nsew", padx=12, pady=(4, 8))
+        chat_card.grid_rowconfigure(0, weight=1)
+        chat_card.grid_columnconfigure(0, weight=1)
+        self.chat_display = tk.Text(chat_card, wrap="word", state="disabled",
+                                    bg=WHITE, fg="#1f2937", font=("Segoe UI", 10),
+                                    relief="flat", padx=13, pady=12)
+        scroll = ttk.Scrollbar(chat_card, orient="vertical", command=self.chat_display.yview)
+        self.chat_display.configure(yscrollcommand=scroll.set)
+        self.chat_display.grid(row=0, column=0, sticky="nsew")
+        scroll.grid(row=0, column=1, sticky="ns")
+        self.chat_display.tag_configure("bot_name", foreground="#15803d", font=("Segoe UI", 9, "bold"), spacing1=8)
+        self.chat_display.tag_configure("user_name", foreground="#2563eb", font=("Segoe UI", 9, "bold"), spacing1=8)
+        self.chat_display.tag_configure("bot_text", foreground="#263238", font=("Segoe UI", 10), lmargin1=8, lmargin2=8)
+        self.chat_display.tag_configure("user_text", foreground="#1e3a8a", font=("Segoe UI", 10), lmargin1=8, lmargin2=8)
+        composer = tk.Frame(window, bg="#f2f6f3", padx=12, pady=8)
+        composer.grid(row=3, column=0, sticky="ew")
         composer.grid_columnconfigure(0, weight=1)
-        tk.Label(
-            composer, text="WRITE A MESSAGE",
-            bg="#f2f6f3", fg=GREEN_DARK,
-            font=("Segoe UI", 9, "bold"),
-        ).grid(row=0, column=0, sticky="w", pady=(0, 5))
-
-        input_shell = tk.Frame(
-            composer, bg="white", padx=8, pady=7,
-            highlightthickness=2, highlightbackground=GREEN_MAIN,
-        )
-        input_shell.grid(row=1, column=0, sticky="ew")
-        input_shell.grid_columnconfigure(0, weight=1)
-
-        self.chat_input = tk.Text(
-            input_shell, height=4, wrap="word",
-            font=("Segoe UI", 11), bg="white",
-            fg="#202124", relief="flat", bd=0,
-            padx=9, pady=8, insertbackground=GREEN_MAIN,
-        )
+        tk.Label(composer, text="WRITE A MESSAGE", bg="#f2f6f3", fg=GREEN_DARK,
+                 font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w", pady=(0, 5))
+        entry_row = tk.Frame(composer, bg=WHITE, highlightthickness=2,
+                             highlightbackground=GREEN_MAIN, padx=6, pady=6)
+        entry_row.grid(row=1, column=0, sticky="ew")
+        entry_row.grid_columnconfigure(0, weight=1)
+        self.chat_input = tk.Text(entry_row, height=3, wrap="word", font=("Segoe UI", 11),
+                                  bg=WHITE, fg="#202124", relief="flat", bd=0,
+                                  padx=8, pady=7, insertbackground=GREEN_MAIN, takefocus=True)
         self.chat_input.grid(row=0, column=0, sticky="nsew")
-        self.chat_input.insert("1.0", "Type your question here…")
-        self.chat_input.config(fg="#8a948e")
-        def clear_chat_placeholder(_event=None):
-            if self.chat_input.get("1.0", "end").strip() == "Type your question here…":
-                self.chat_input.delete("1.0", "end")
-                self.chat_input.config(fg="#202124")
-        self.chat_input.bind("<FocusIn>", clear_chat_placeholder)
-        self.chat_input.bind(
-            "<Control-Return>",
-            lambda _event: (self._send_chat_message(), "break")[1],
-        )
-
-        self.chat_send_button = tk.Button(
-            input_shell, text="Send  ➤",
-            command=self._send_chat_message,
-            bg=GREEN_MAIN, fg="white",
-            activebackground=GREEN_HOVER, activeforeground="white",
-            font=("Segoe UI", 10, "bold"),
-            relief="flat", bd=0, padx=16, pady=13,
-            cursor="hand2",
-        )
-        self.chat_send_button.grid(row=0, column=1, padx=(8, 2), sticky="se")
-
-        tk.Label(
-            composer,
-            text="Type in English or Amharic. Press Ctrl + Enter or tap Send.",
-            bg="#f2f6f3", fg="#718078",
-            font=("Segoe UI", 8),
-        ).grid(row=2, column=0, sticky="w", pady=(6, 0))
-
-        tk.Label(
-            window,
-            text="Never share passwords or private account details.",
-            bg="#f2f6f3", fg="#718078",
-            font=("Segoe UI", 8),
-        ).pack(pady=(0, 8))
-
-        self._append_chat_message("AidLink AI", history[0]["content"], is_user=False)
-        self.chat_input.focus_set()
+        self.chat_input.bind("<Control-Return>", lambda _event: (self._send_chat_message(), "break")[1])
+        self.chat_send_button = tk.Button(entry_row, text="Send  ➤", command=self._send_chat_message,
+            bg=GREEN_MAIN, fg=WHITE, activebackground=GREEN_HOVER, activeforeground=WHITE,
+            font=("Segoe UI", 10, "bold"), relief="flat", bd=0, padx=16, pady=12,
+            cursor="hand2", takefocus=True)
+        self.chat_send_button.grid(row=0, column=1, padx=(7, 1), sticky="se")
+        tk.Label(composer, text="English or Amharic · Ctrl + Enter to send",
+                 bg="#f2f6f3", fg="#718078", font=("Segoe UI", 8)).grid(row=2, column=0, sticky="w", pady=(5, 0))
+        tk.Label(window, text="Never share passwords or private account details.",
+                 bg="#f2f6f3", fg="#718078", font=("Segoe UI", 8)).grid(row=4, column=0, pady=(0, 6))
+        self._append_chat_message("AidLink AI", self.chat_messages[0]["content"])
         window.protocol("WM_DELETE_WINDOW", self._close_chatbot)
+        window.after(150, lambda: self.chat_input.focus_force())
 
     def _use_chat_prompt(self, prompt):
         """Place a suggested question in the composer and send it."""
