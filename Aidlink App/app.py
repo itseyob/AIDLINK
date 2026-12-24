@@ -547,7 +547,20 @@ class AidLinkApp:
         self.content.configure(bg=GREY_BG)
         if self.current_user:
             self._render_navigation()
-            self.show_dashboard()
+            screen_map = {
+                "requester_home": self.show_requester_home,
+                "donor_home": self.show_donor_home,
+                "dashboard": self.show_dashboard,
+                "my_requests": self.show_my_requests,
+                "donor_network": self.show_donor_network,
+                "campaigns": self.show_campaigns,
+                "my_contributions": self.show_my_contributions,
+                "analytics": self.show_analytics,
+                "users": self.show_user_accounts,
+                "all": self.show_all_requests,
+                "ai": self.show_ai_assist,
+            }
+            screen_map.get(self.current_screen, self.show_dashboard)()
         else:
             self.show_welcome()
 
@@ -975,8 +988,9 @@ class AidLinkApp:
         donor_row = tk.Frame(contribute, bg=WHITE)
         donor_row.pack(fill="x", pady=4)
         self.ent_donor_name = tk.Entry(donor_row, font=FONT_BODY, relief="solid", bd=1)
-        self.ent_donor_name.pack(side="left", fill="x", expand=True, padx=(0, 6), ipady=5)
-        self.ent_donor_name.insert(0, "Donor name")
+        if self.current_user["role"] == "admin":
+            self.ent_donor_name.pack(side="left", fill="x", expand=True, padx=(0, 6), ipady=5)
+            self.ent_donor_name.insert(0, "Donor name")
         self.cmb_contribution_type = ttk.Combobox(
             donor_row, values=["Money", "Food", "Clothes", "Other"],
             state="readonly", width=14, font=FONT_BODY
@@ -1000,8 +1014,9 @@ class AidLinkApp:
                   bd=0).pack(anchor="e", pady=(4, 0))
 
         # Admin review list.
-        tk.Label(page, text="Contribution offers · Admin review",
-                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
+        if self.current_user["role"] == "admin":
+            tk.Label(page, text="Contribution offers · Admin review",
+                     bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
         review = tk.Frame(page, bg=WHITE, highlightthickness=1,
                           highlightbackground=BORDER)
         if self.current_user["role"] == "admin":
