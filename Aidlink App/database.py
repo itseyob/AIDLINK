@@ -64,6 +64,12 @@ def init_db():
             FOREIGN KEY(campaign_id) REFERENCES campaigns(id)
         )
     """)
+    # Add nullable request_id to older contribution databases without data loss.
+    cur.execute("PRAGMA table_info(contributions)")
+    contribution_columns = [row[1] for row in cur.fetchall()]
+    if "request_id" not in contribution_columns:
+        cur.execute("ALTER TABLE contributions ADD COLUMN request_id INTEGER")
+
     # Add campaign_id to older request databases without deleting existing records.
     cur.execute("PRAGMA table_info(requests)")
     request_columns = [row[1] for row in cur.fetchall()]
@@ -193,26 +199,43 @@ def add_campaign(title, description, goal_amount):
     return campaign_id
 
 
-def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note):
+def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note, request_id=None):
     conn = get_connection()
     cur = conn.cursor()
     cur.execute("""
         INSERT INTO contributions
-        (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted, request_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     """, (campaign_id, donor_name, contribution_type, amount, item_description,
-          note, datetime.now().strftime("%Y-%m-%d %H:%M")))
+          note, datetime.now().strftime("%Y-%m-%d %H:%M"), request_id))
     contribution_id = cur.lastrowid
     conn.commit()
     conn.close()
     return contribution_id
 
 
+def get_requests_by_campaign(campaign_id):
+    """Return requests explicitly linked to one campaign."""
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM requests WHERE campaign_id = ? ORDER BY id DESC",
+        (campaign_id,)
+    ).fetchall()]
+    conn.close()
+    return rows
+
+
 def get_contributions(campaign_id=None):
     conn = get_connection()
     conn.row_factory = sqlite3.Row
-    query = """SELECT contributions.*, campaigns.title AS campaign_title
-               FROM contributions JOIN campaigns ON campaigns.id = contributions.campaign_id"""
+    query = """SELECT contributions.*, campaigns.title AS campaign_title,
+                      requests.full_name AS request_name,
+                      requests.category AS request_category,
+                      requests.status AS request_status
+               FROM contributions
+               JOIN campaigns ON campaigns.id = contributions.campaign_id
+               LEFT JOIN requests ON requests.id = contributions.request_id"""
     params = ()
     if campaign_id is not None:
         query += " WHERE contributions.campaign_id = ?"
