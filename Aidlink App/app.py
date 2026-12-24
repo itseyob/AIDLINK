@@ -217,7 +217,19 @@ class AidLinkApp:
                  bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
         requests = [r for r in db.get_all_requests() if r["status"] == "Open"]
         for req in requests:
-            self._mini_request_row(self.content, req)
+            card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                            highlightbackground=BORDER, padx=16, pady=12)
+            card.pack(fill="x", padx=25, pady=5)
+            tk.Label(card, text=f"#{req['id']} · {req['category']} · {req['location']}",
+                     bg=WHITE, fg=GREEN_DARK,
+                     font=("Segoe UI", 10, "bold")).pack(anchor="w")
+            tk.Label(card, text=req["description"], bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_BODY, wraplength=850, justify="left").pack(anchor="w", pady=(5, 0))
+            tk.Label(card, text="Requester identity is not shown in the donor directory.",
+                     bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8)).pack(anchor="w", pady=(5, 0))
+        tk.Button(self.content, text="Explore campaigns and make an offer",
+                  command=self.show_campaigns, bg=GREEN_MAIN, fg=WHITE,
+                  relief="flat", padx=16, pady=9).pack(anchor="w", padx=25, pady=12)
         if not requests:
             tk.Label(self.content, text="No open requests are listed yet.", bg=GREY_BG,
                      fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=15)
@@ -277,6 +289,11 @@ class AidLinkApp:
             uid = int(selected[0])
             if uid == self.current_user["id"]:
                 messagebox.showwarning("Not allowed", "You cannot delete the account currently signed in.")
+                return
+            selected_user = next((u for u in db.get_users() if u["id"] == uid), None)
+            admins = [u for u in db.get_users() if u["role"] == "admin"]
+            if selected_user and selected_user["role"] == "admin" and len(admins) <= 1:
+                messagebox.showwarning("Not allowed", "AidLink must keep at least one administrator account.")
                 return
             if messagebox.askyesno("Confirm", "Delete this account? Existing request and contribution history will remain."):
                 db.delete_user(uid)
@@ -585,16 +602,20 @@ class AidLinkApp:
         tk.Button(card, text="Sign in  →", command=self.sign_in, bg=GREEN_MAIN,
                   fg=WHITE, relief="flat", font=("Segoe UI", 11, "bold"),
                   padx=20, pady=11).pack(fill="x", pady=(2, 10))
-        row = tk.Frame(card, bg=WHITE)
-        row.pack(fill="x", pady=4)
-        tk.Button(row, text="Requester registration", command=self.register_account,
-                  bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
-        tk.Button(row, text="Donor registration", command=self.register_donor,
-                  bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
         if db.count_users() == 0:
             tk.Button(card, text="First-time administrator setup",
                       command=self.setup_first_admin, bg="#f3f4f6",
                       fg="#374151", relief="flat", pady=8).pack(fill="x", pady=(10, 0))
+            tk.Label(card, text="Create the administrator first. The admin can then manage requester and donor accounts.",
+                     bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8),
+                     wraplength=340).pack(anchor="w", pady=(8, 0))
+        else:
+            row = tk.Frame(card, bg=WHITE)
+            row.pack(fill="x", pady=4)
+            tk.Button(row, text="Requester registration", command=self.register_account,
+                      bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
+            tk.Button(row, text="Donor registration", command=self.register_donor,
+                      bg="#e7f4eb", fg=GREEN_DARK, relief="flat", padx=7, pady=8).pack(fill="x", pady=3)
         tk.Label(card, text="Local desktop accounts · passwords are stored as salted hashes",
                  bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8),
                  wraplength=340).pack(anchor="w", pady=(12, 0))
