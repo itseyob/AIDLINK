@@ -1224,15 +1224,16 @@ class AidLinkApp:
                             highlightbackground=BORDER, padx=14, pady=10)
             card.pack(fill="x", pady=4)
             raised = db.get_campaign_raised(campaign["id"])
+            pending = db.get_campaign_pending(campaign["id"])
             goal = float(campaign["goal_amount"] or 0)
             progress = min(100, int(raised / goal * 100)) if goal > 0 else 0
             tk.Label(card, text=campaign["title"], bg=WHITE, fg=GREEN_DARK,
                      font=("Segoe UI", 11, "bold")).pack(anchor="w")
             tk.Label(card, text=campaign["description"], bg=WHITE, fg=GREY_TEXT,
                      font=FONT_SMALL, wraplength=850, justify="left").pack(anchor="w", pady=3)
-            summary = f"Money approved: {raised:,.2f}"
+            summary = f"Approved funding: {raised:,.2f}  |  Pending review: {pending:,.2f}"
             if goal > 0:
-                summary += f"  |  Target: {goal:,.2f}  |  {progress}% funded"
+                summary += f"  |  Target: {goal:,.2f}  |  {progress}% funded (approved only)"
             tk.Label(card, text=summary, bg=WHITE, fg=GREEN_MAIN,
                      font=("Segoe UI", 9, "bold")).pack(anchor="w")
 
@@ -1308,8 +1309,13 @@ class AidLinkApp:
 
         # Admin review list.
         if self.current_user["role"] == "admin":
-            tk.Label(page, text="Contribution offers · Admin review",
-                     bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
+            admin_review_header = tk.Frame(page, bg=GREY_BG)
+            admin_review_header.pack(fill="x", padx=25, pady=(5, 4))
+            tk.Label(admin_review_header, text="Contribution offers · Admin review",
+                     bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(side="left")
+            tk.Button(admin_review_header, text="↻ Refresh offers",
+                      command=self.show_campaigns, bg=GREEN_MAIN, fg=WHITE,
+                      relief="flat", padx=12, pady=6).pack(side="right")
         review = tk.Frame(page, bg=WHITE, highlightthickness=1,
                           highlightbackground=BORDER)
         if self.current_user["role"] == "admin":
