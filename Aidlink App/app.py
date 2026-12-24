@@ -602,7 +602,7 @@ class AidLinkApp:
         self._set_screen("campaigns")
         self._clear_content()
 
-        outer = tk.Frame(self.content, bg=GREY_BG)
+        outer = tk.Frame(page, bg=GREY_BG)
         outer.pack(fill="both", expand=True)
         canvas = tk.Canvas(outer, bg=GREY_BG, highlightthickness=0)
         scrollbar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
@@ -613,9 +613,8 @@ class AidLinkApp:
         window_id = canvas.create_window((0, 0), window=page, anchor="nw")
         page.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
         canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window_id, width=e.width))
-        self.content = page
 
-        header = tk.Frame(self.content, bg=GREY_BG)
+        header = tk.Frame(page, bg=GREY_BG)
         header.pack(fill="x", padx=25, pady=(20, 8))
         tk.Label(header, text="Campaigns & Contributions", bg=GREY_BG,
                  fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
@@ -623,7 +622,7 @@ class AidLinkApp:
                  bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", pady=(4, 0))
 
         # Campaign creation panel (admin workflow in this local demo).
-        create = tk.LabelFrame(self.content, text="  Admin: Create a campaign  ",
+        create = tk.LabelFrame(page, text="  Admin: Create a campaign  ",
                                bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
                                padx=16, pady=12)
         create.pack(fill="x", padx=25, pady=10)
@@ -649,9 +648,9 @@ class AidLinkApp:
                   bd=0).pack(anchor="e", pady=(5, 0))
 
         # Campaign list.
-        tk.Label(self.content, text="Active campaigns", bg=GREY_BG,
+        tk.Label(page, text="Active campaigns", bg=GREY_BG,
                  fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(8, 4))
-        campaign_list = tk.Frame(self.content, bg=GREY_BG)
+        campaign_list = tk.Frame(page, bg=GREY_BG)
         campaign_list.pack(fill="x", padx=25)
         campaigns = db.get_campaigns()
         if not campaigns:
@@ -675,7 +674,7 @@ class AidLinkApp:
                      font=("Segoe UI", 9, "bold")).pack(anchor="w")
 
         # Donor contribution form.
-        contribute = tk.LabelFrame(self.content, text="  Donor: Offer a contribution  ",
+        contribute = tk.LabelFrame(page, text="  Donor: Offer a contribution  ",
                                    bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
                                    padx=16, pady=12)
         contribute.pack(fill="x", padx=25, pady=12)
@@ -714,9 +713,9 @@ class AidLinkApp:
                   bd=0).pack(anchor="e", pady=(4, 0))
 
         # Admin review list.
-        tk.Label(self.content, text="Contribution offers · Admin review",
+        tk.Label(page, text="Contribution offers · Admin review",
                  bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
-        review = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+        review = tk.Frame(page, bg=WHITE, highlightthickness=1,
                           highlightbackground=BORDER)
         review.pack(fill="both", expand=True, padx=25, pady=(0, 18))
         cols = ("id", "campaign", "donor", "type", "offer", "status")
@@ -737,7 +736,7 @@ class AidLinkApp:
             self.contribution_tree.insert("", "end", iid=str(offer["id"]),
                 values=(offer["id"], offer["campaign_title"], offer["donor_name"],
                         offer["contribution_type"], detail, offer["status"]))
-        actions = tk.Frame(self.content, bg=GREY_BG)
+        actions = tk.Frame(page, bg=GREY_BG)
         actions.pack(fill="x", padx=25, pady=(0, 15))
         tk.Button(actions, text="Approve selected", command=lambda: self._review_contribution("Approved"),
                   bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
