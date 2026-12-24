@@ -1697,7 +1697,7 @@ class AidLinkApp:
         tk.Button(header, text="Clear", command=self._clear_chat_history,
                   bg="#1f7a45", fg=WHITE, relief="flat", bd=0,
                   padx=10, pady=5).pack(side="right", padx=(5, 0))
-        tk.Button(header, text="—", command=window.iconify,
+        tk.Button(header, text="×", command=self._close_chatbot,
                   bg="#1f7a45", fg=WHITE, relief="flat", bd=0,
                   padx=10, pady=5).pack(side="right")
         quick = tk.Frame(window, bg="#f2f6f3", padx=12, pady=7)
