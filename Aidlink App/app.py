@@ -496,6 +496,8 @@ class AidLinkApp:
                 return
             messagebox.showinfo("Account created", "Your account has been created. Sign in to continue.", parent=win)
             win.destroy()
+            if self.current_user and self.current_user["role"] == "admin" and self.current_screen == "users":
+                self.show_user_accounts()
         tk.Button(win, text="Create account", command=save, bg=GREEN_MAIN,
                   fg=WHITE, relief="flat", font=("Segoe UI", 10, "bold"),
                   padx=18, pady=9).pack(anchor="e", padx=25, pady=22)
@@ -785,6 +787,9 @@ class AidLinkApp:
         self.ent_name = tk.Entry(fields, font=FONT_BODY, relief="solid",
                                  bd=1, width=60)
         self.ent_name.grid(row=1, column=0, sticky="we", pady=(0, 15), ipady=5)
+        if self.current_user and self.current_user["role"] == "requester":
+            self.ent_name.insert(0, self.current_user["full_name"])
+            self.ent_name.config(state="disabled")
 
         tk.Label(fields, text="Assistance Category *", bg=WHITE, fg="#333",
                  font=FONT_BODY).grid(row=2, column=0, sticky="w", pady=(0, 4))
