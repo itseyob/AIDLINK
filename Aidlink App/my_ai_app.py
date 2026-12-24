@@ -105,60 +105,109 @@ class AidLinkChatbot:
         )
 
     def _build_ui(self):
-        header = tk.Frame(self.root, bg="#176b3a", padx=20, pady=16)
-        header.pack(fill="x")
+        # Use grid so the message composer stays visible at the bottom
+        # even when the chat history expands.
+        self.root.grid_columnconfigure(0, weight=1)
+        self.root.grid_rowconfigure(1, weight=1)
+
+        header = tk.Frame(self.root, bg="#176b3a", padx=22, pady=17)
+        header.grid(row=0, column=0, sticky="ew")
 
         tk.Label(
             header,
-            text="AidLink AI Assistant",
+            text="AidLink Chatbot",
             bg="#176b3a",
             fg="white",
-            font=("Segoe UI", 18, "bold"),
+            font=("Segoe UI", 19, "bold"),
         ).pack(anchor="w")
 
         tk.Label(
             header,
-            text="Community support, guidance, and platform help",
+            text="Your assistant for community support, donors, and requests",
             bg="#176b3a",
             fg="#d9f2e2",
             font=("Segoe UI", 10),
         ).pack(anchor="w", pady=(4, 0))
 
+        chat_frame = tk.Frame(self.root, bg="#f3f6f4")
+        chat_frame.grid(row=1, column=0, sticky="nsew", padx=18, pady=(16, 10))
+        chat_frame.grid_rowconfigure(0, weight=1)
+        chat_frame.grid_columnconfigure(0, weight=1)
+
         self.chat_area = scrolledtext.ScrolledText(
-            self.root,
+            chat_frame,
             wrap=tk.WORD,
             state="disabled",
             font=("Segoe UI", 11),
             bg="white",
             fg="#202124",
-            padx=14,
+            padx=16,
             pady=14,
             relief="flat",
+            borderwidth=0,
+            insertbackground="#202124",
         )
-        self.chat_area.pack(fill="both", expand=True, padx=18, pady=(18, 10))
-        self.chat_area.tag_config("speaker", foreground="#176b3a", font=("Segoe UI", 10, "bold"))
-        self.chat_area.tag_config("user", foreground="#2457a6", font=("Segoe UI", 10, "bold"))
-        self.chat_area.tag_config("body", foreground="#202124", font=("Segoe UI", 11))
+        self.chat_area.grid(row=0, column=0, sticky="nsew")
+        self.chat_area.tag_config(
+            "speaker",
+            foreground="#176b3a",
+            font=("Segoe UI", 10, "bold"),
+            spacing1=8,
+        )
+        self.chat_area.tag_config(
+            "user",
+            foreground="#2457a6",
+            font=("Segoe UI", 10, "bold"),
+            spacing1=8,
+        )
+        self.chat_area.tag_config(
+            "body",
+            foreground="#202124",
+            font=("Segoe UI", 11),
+            lmargin1=4,
+            lmargin2=4,
+            spacing3=8,
+        )
 
-        bottom = tk.Frame(self.root, bg="#f3f6f4", padx=18, pady=(0, 16))
-        bottom.pack(fill="x")
+        composer = tk.Frame(self.root, bg="#f3f6f4", padx=18, pady=8)
+        composer.grid(row=2, column=0, sticky="ew")
+        composer.grid_columnconfigure(0, weight=1)
+
+        input_frame = tk.Frame(
+            composer,
+            bg="white",
+            padx=8,
+            pady=7,
+            highlightthickness=1,
+            highlightbackground="#cbd8cf",
+            highlightcolor="#218c50",
+        )
+        input_frame.grid(row=0, column=0, sticky="ew")
+        input_frame.grid_columnconfigure(0, weight=1)
 
         self.input_box = tk.Text(
-            bottom,
+            input_frame,
             height=3,
             wrap=tk.WORD,
             font=("Segoe UI", 11),
-            relief="solid",
-            bd=1,
-            padx=10,
-            pady=8,
+            bg="white",
+            fg="#202124",
+            relief="flat",
+            bd=0,
+            padx=7,
+            pady=6,
+            insertbackground="#176b3a",
+            undo=True,
         )
-        self.input_box.pack(side="left", fill="both", expand=True)
-        self.input_box.bind("<Control-Return>", lambda _event: self.send_message())
+        self.input_box.grid(row=0, column=0, sticky="nsew")
+        self.input_box.bind(
+            "<Control-Return>",
+            lambda _event: (self.send_message(), "break")[1],
+        )
 
         self.send_button = tk.Button(
-            bottom,
-            text="Send",
+            input_frame,
+            text="Send  ➤",
             command=self.send_message,
             bg="#218c50",
             fg="white",
@@ -166,19 +215,31 @@ class AidLinkChatbot:
             activeforeground="white",
             font=("Segoe UI", 10, "bold"),
             relief="flat",
-            padx=22,
-            pady=12,
+            padx=20,
+            pady=10,
             cursor="hand2",
+            bd=0,
         )
-        self.send_button.pack(side="left", padx=(10, 0))
+        self.send_button.grid(row=0, column=1, padx=(8, 2), sticky="se")
 
         tk.Label(
-            self.root,
-            text="Enter sends nothing. Use Ctrl+Enter to send. Do not share passwords or private account details.",
+            composer,
+            text="Write a message in English or Amharic. Press Ctrl + Enter or click Send.",
             bg="#f3f6f4",
             fg="#68736c",
             font=("Segoe UI", 8),
-        ).pack(pady=(0, 8))
+        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
+
+        tk.Label(
+            self.root,
+            text="For your privacy, do not share passwords or private account details.",
+            bg="#f3f6f4",
+            fg="#68736c",
+            font=("Segoe UI", 8),
+        ).grid(row=3, column=0, pady=(0, 8))
+
+        # Put the cursor in the message box as soon as the app opens.
+        self.input_box.focus_set()
 
     def _append_message(self, speaker, text, is_user=False):
         self.chat_area.configure(state="normal")
