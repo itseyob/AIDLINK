@@ -23,8 +23,9 @@ MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
 
 
 def get_model_name():
-    """Return the configured Groq model identifier."""
-    return MODEL
+    """Return the configured Groq model identifier, including .env overrides."""
+    _load_local_env()
+    return os.getenv("GROQ_MODEL", MODEL)
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
 
@@ -178,7 +179,7 @@ def analyze_request(full_name, category, location, description):
 
     try:
         response = client.chat.completions.create(
-            model=MODEL,
+            model=get_model_name(),
             messages=[
                 {
                     "role": "system",
@@ -311,8 +312,8 @@ def improve_request_description(description):
         raise RuntimeError(f"Could not improve the description: {exc}") from exc
 
 
-def chat_response(messages):
-    """Return a conversational AidLink answer using Groq."""
+def chat_response(messages, user_role=None):
+    """Return a conversational AidLink answer using Groq, tailored to the signed-in role."""
     client = _client_or_none()
     if client is None:
         raise RuntimeError(
@@ -331,7 +332,18 @@ def chat_response(messages):
         "database records unless they are explicitly included in the conversation. "
         "Never invent donors, requests, payments, or verification. Do not ask users "
         "to share passwords, private IDs, or sensitive account information. Be warm, "
-        "concise, and useful."
+        "concise, and useful. "
+        + (
+            "The signed-in role is requester: explain how to submit and track requests, "
+            "and how the AI description helper works. "
+            if user_role == "requester" else
+            "The signed-in role is donor: explain donor profiles, campaigns, contribution offers, "
+            "and how to view personal contribution history. "
+            if user_role == "donor" else
+            "The signed-in role is administrator: explain request review, campaign management, "
+            "user accounts, analytics, and AI request analysis. "
+            if user_role == "admin" else ""
+        )
     )
 
     response = client.chat.completions.create(
