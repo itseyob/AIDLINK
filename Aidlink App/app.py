@@ -252,7 +252,15 @@ class AidLinkApp:
         self._set_screen("users")
         self._clear_content()
         tk.Label(self.content, text="User Accounts", bg=GREY_BG, fg=GREEN_DARK,
-                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
+                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 8))
+        actions = tk.Frame(self.content, bg=GREY_BG)
+        actions.pack(fill="x", padx=25, pady=(0, 8))
+        tk.Button(actions, text="＋ Create requester account",
+                  command=lambda: self._open_account_form("requester", "Create requester account"),
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=8).pack(side="left", padx=(0, 8))
+        tk.Button(actions, text="＋ Create donor account",
+                  command=lambda: self._open_account_form("donor", "Create donor account"),
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=8).pack(side="left")
         tree = ttk.Treeview(self.content, columns=("id","name","username","role","created"),
                             show="headings", height=14)
         for col, title, width in [("id","ID",55),("name","Full name",190),("username","Username",160),("role","Role",100),("created","Created",150)]:
@@ -412,6 +420,21 @@ class AidLinkApp:
                       ("📈  Analytics", self.show_analytics),
                       ("👥  User Accounts", self.show_user_accounts),
                       ("🤖  AI Assist", self.show_ai_assist)]
+        if self.language == "Amharic":
+            translations = {
+                "📊  Dashboard": "📊  ዳሽቦርድ",
+                "📝  Submit Request": "📝  የእርዳታ ጥያቄ",
+                "📌  My Requests": "📌  የእኔ ጥያቄዎች",
+                "📋  All Requests": "📋  ሁሉም ጥያቄዎች",
+                "🤝  Donor Network": "🤝 የለጋሾች አውታረ መረብ",
+                "🎯  Campaigns": "🎯 ዘመቻዎች",
+                "🎯  Campaigns & Contributions": "🎯 ዘመቻዎች እና አስተዋጽኦዎች",
+                "📈  My Contributions": "📈 የእኔ አስተዋጽኦዎች",
+                "📈  Analytics": "📈 ትንታኔ",
+                "👥  User Accounts": "👥 የተጠቃሚ መለያዎች",
+                "🤖  AI Assist": "🤖 የAI እገዛ",
+            }
+            items = [(translations.get(label, label), command) for label, command in items]
         for label, command in items:
             self._sidebar_button(label, command, parent=self.nav_area)
 
