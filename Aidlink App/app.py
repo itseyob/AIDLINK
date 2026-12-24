@@ -472,7 +472,8 @@ class AidLinkApp:
             items += [("📝  Submit Request", self.show_submit),
                       ("📌  My Requests", self.show_my_requests),
                       ("🤝  Donor Network", self.show_donor_network),
-                      ("🎯  Campaigns", self.show_campaigns)]
+                      ("🎯  Campaigns", self.show_campaigns),
+                      ("🤖  AI Assist", self.show_ai_assist)]
         elif role == "donor":
             items += [("🤝  Donor Network", self.show_donor_network),
                       ("🎯  Campaigns", self.show_campaigns),
@@ -1675,12 +1676,12 @@ class AidLinkApp:
         )
 
         self.chat_send_button = tk.Button(
-            input_shell, text="➤",
+            input_shell, text="Send  ➤",
             command=self._send_chat_message,
             bg=GREEN_MAIN, fg="white",
             activebackground=GREEN_HOVER, activeforeground="white",
-            font=("Segoe UI", 15, "bold"),
-            relief="flat", bd=0, padx=15, pady=7,
+            font=("Segoe UI", 10, "bold"),
+            relief="flat", bd=0, padx=16, pady=13,
             cursor="hand2",
         )
         self.chat_send_button.grid(row=0, column=1, padx=(8, 2), sticky="se")
@@ -1690,7 +1691,7 @@ class AidLinkApp:
             text="Type in English or Amharic. Press Ctrl + Enter or tap Send.",
             bg="#f2f6f3", fg="#718078",
             font=("Segoe UI", 8),
-        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
+        ).grid(row=2, column=0, sticky="w", pady=(6, 0))
 
         tk.Label(
             window,
@@ -1754,13 +1755,14 @@ class AidLinkApp:
     def _send_chat_message(self):
         """Send the user's message to Groq without freezing the UI."""
         user_text = self.chat_input.get("1.0", "end").strip()
-        if not user_text:
+        if not user_text or user_text == "Type your question here…":
             return
 
         self.chat_input.delete("1.0", "end")
+        self.chat_input.config(fg="#202124")
         self._append_chat_message("You", user_text, is_user=True)
         self.chat_messages.append({"role": "user", "content": user_text})
-        self.chat_send_button.configure(state="disabled", text="…")
+        self.chat_send_button.configure(state="disabled", text="Sending…")
         self._append_chat_message("AidLink AI", "Thinking…")
 
         # Keep the prompt history bounded so the conversation remains responsive.
@@ -1768,7 +1770,10 @@ class AidLinkApp:
 
         def worker():
             try:
-                answer = ai.chat_response(request_history)
+                answer = ai.chat_response(
+                    request_history,
+                    user_role=self.current_user["role"] if self.current_user else None
+                )
                 self.chat_messages.append({"role": "assistant", "content": answer})
                 self.root.after(0, lambda: self._finish_chat_response(answer, None))
             except Exception as exc:
@@ -1781,7 +1786,7 @@ class AidLinkApp:
     def _finish_chat_response(self, answer=None, error=None):
         """Display the completed Groq response."""
         try:
-            self.chat_send_button.configure(state="normal", text="➤")
+            self.chat_send_button.configure(state="normal", text="Send  ➤")
         except tk.TclError:
             return
 
@@ -1810,10 +1815,22 @@ class AidLinkApp:
     # ============================================================
     def show_ai_assist(self):
         """Modern AI request-analysis workspace."""
-        if not self._require_role("admin"):
+        if not self._require_role("admin", "requester"):
             return
         self._set_screen("ai")
         self._clear_content()
+
+        if self.current_user["role"] == "requester":
+            tk.Label(self.content, text="AI Request Writing Assistant",
+                     bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=28, pady=(24, 8))
+            tk.Label(self.content,
+                     text="Improve your request description before publishing. The AI will keep your original facts and will not invent details.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY, wraplength=820,
+                     justify="left").pack(anchor="w", padx=28)
+            tk.Button(self.content, text="Open request form · Improve with AI",
+                      command=self.show_submit, bg=GREEN_MAIN, fg=WHITE,
+                      relief="flat", padx=16, pady=10).pack(anchor="w", padx=28, pady=16)
+            return
 
         page_header = tk.Frame(self.content, bg=GREY_BG)
         page_header.pack(fill="x", padx=28, pady=(24, 12))
