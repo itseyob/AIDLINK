@@ -99,6 +99,11 @@ def init_db():
     if "donor_user_id" not in contribution_columns:
         cur.execute("ALTER TABLE contributions ADD COLUMN donor_user_id INTEGER")
 
+    user_columns = [row[1] for row in cur.execute("PRAGMA table_info(users)").fetchall()]
+    for column in ("donor_location", "donor_bio", "donor_interests"):
+        if column not in user_columns:
+            cur.execute(f"ALTER TABLE users ADD COLUMN {column} TEXT NOT NULL DEFAULT ''")
+
     conn.commit()
     conn.close()
 
@@ -110,7 +115,7 @@ def count_users():
     return count
 
 
-def create_user(full_name, username, password, role):
+def create_user(full_name, username, password, role, donor_location='', donor_bio='', donor_interests=''):
     if role not in ("admin", "requester", "donor"):
         raise ValueError("Invalid account role.")
     salt = secrets.token_hex(16)
@@ -119,10 +124,11 @@ def create_user(full_name, username, password, role):
     conn = get_connection()
     cur = conn.cursor()
     cur.execute(
-        "INSERT INTO users (full_name, username, password_hash, password_salt, role, date_created) "
-        "VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (full_name, username, password_hash, password_salt, role, date_created, donor_location, donor_bio, donor_interests) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (full_name.strip(), username.strip().lower(), digest, salt, role,
-         datetime.now().strftime("%Y-%m-%d %H:%M"))
+         datetime.now().strftime("%Y-%m-%d %H:%M"), donor_location.strip(),
+         donor_bio.strip(), donor_interests.strip())
     )
     user_id = cur.lastrowid
     conn.commit()
@@ -144,6 +150,17 @@ def authenticate_user(username, password):
         return None
     return {key: row[key] for key in
             ("id", "full_name", "username", "role", "date_created")}
+
+
+def get_donor_profiles():
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(row) for row in conn.execute(
+        """SELECT id, full_name, donor_location, donor_bio, donor_interests, date_created
+           FROM users WHERE role = 'donor' ORDER BY full_name COLLATE NOCASE"""
+    ).fetchall()]
+    conn.close()
+    return rows
 
 
 def get_users():
@@ -224,6 +241,39 @@ def get_request(req_id):
     row = cur.fetchone()
     conn.close()
     return dict(row) if row else None
+
+
+def has_linked_contribution(req_id):
+    """Any donor offer linked to this request locks requester edits."""
+    conn = get_connection()
+    row = conn.execute(
+        "SELECT 1 FROM contributions WHERE request_id = ? LIMIT 1", (req_id,)
+    ).fetchone()
+    conn.close()
+    return row is not None
+
+
+def update_request(req_id, requester_id, category, location, description, campaign_id=None):
+    """Update only the owner's request, and only before any donor offer is linked."""
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("BEGIN IMMEDIATE")
+    linked = cur.execute(
+        "SELECT 1 FROM contributions WHERE request_id = ? LIMIT 1", (req_id,)
+    ).fetchone()
+    if linked:
+        conn.rollback()
+        conn.close()
+        return False
+    cur.execute(
+        """UPDATE requests SET category = ?, location = ?, description = ?, campaign_id = ?
+           WHERE id = ? AND requester_id = ? AND status = 'Open'""",
+        (category, location, description, campaign_id, req_id, requester_id)
+    )
+    changed = cur.rowcount == 1
+    conn.commit()
+    conn.close()
+    return changed
 
 
 def update_status(req_id, status):
