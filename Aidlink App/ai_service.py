@@ -152,7 +152,9 @@ def analyze_request(full_name, category, location, description):
     client = _client_or_none()
 
     if client is None:
-        return _demo_analysis(description, category)
+        if not _openai_installed:
+            raise RuntimeError("The OpenAI-compatible Python SDK is missing. Install the packages in requirements.txt.")
+        raise RuntimeError("GROQ_API_KEY is missing. Add GROQ_API_KEY=... to Aidlink App/.env.")
 
     system_prompt = (
         "You are an assistant for AidLink, a community aid platform. "
@@ -188,6 +190,25 @@ def analyze_request(full_name, category, location, description):
                 },
             ],
             temperature=0.3,
+            response_format={
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "aidlink_request_analysis",
+                    "strict": True,
+                    "schema": {
+                        "type": "object",
+                        "properties": {
+                            "summary": {"type": "string"},
+                            "category": {"type": "string", "enum": ["Food", "Money", "Clothes"]},
+                            "missing_info": {"type": "string"},
+                            "donors": {"type": "string"},
+                            "next_steps": {"type": "string"}
+                        },
+                        "required": ["summary", "category", "missing_info", "donors", "next_steps"],
+                        "additionalProperties": False
+                    }
+                }
+            },
         )
 
         raw = response.choices[0].message.content
