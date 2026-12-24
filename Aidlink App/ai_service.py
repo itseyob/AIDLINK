@@ -260,7 +260,7 @@ def test_groq_connection():
         raise RuntimeError("GROQ_API_KEY was not found. Add it to Aidlink App/.env.")
     try:
         response = client.chat.completions.create(
-            model=MODEL,
+            model=get_model_name(),
             messages=[{"role": "user", "content": "Reply with exactly: AidLink AI connected."}],
             temperature=0,
             max_tokens=30,
