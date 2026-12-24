@@ -123,6 +123,25 @@ class AidLinkApp:
         self.content = tk.Frame(self.root, bg=GREY_BG)
         self.content.pack(side="right", fill="both", expand=True)
 
+        # Floating robot assistant launcher (bottom-right).
+        self.chat_launcher = tk.Button(
+            self.root,
+            text="🤖",
+            command=self.open_chatbot,
+            bg="#218c50",
+            fg="white",
+            activebackground="#176b3a",
+            activeforeground="white",
+            font=("Segoe UI Emoji", 22),
+            relief="flat",
+            bd=0,
+            width=3,
+            height=1,
+            cursor="hand2",
+        )
+        self.chat_launcher.place(relx=0.985, rely=0.965, anchor="se")
+        self.chat_launcher.lift()
+
     def _sidebar_button(self, label, cmd):
         """Create a hover-aware sidebar button."""
         btn = tk.Button(
@@ -575,64 +594,340 @@ class AidLinkApp:
             messagebox.showerror("Export failed", str(e))
 
     # ============================================================
+    #  FLOATING AIDLINK CHATBOT
+    # ============================================================
+    def open_chatbot(self):
+        """Open the floating conversational AidLink assistant."""
+        if getattr(self, "chat_window", None) is not None:
+            try:
+                if self.chat_window.winfo_exists():
+                    self.chat_window.lift()
+                    self.chat_window.focus_force()
+                    return
+            except tk.TclError:
+                pass
+
+        window = tk.Toplevel(self.root)
+        self.chat_window = window
+        window.title("AidLink Chatbot")
+        window.geometry("520x650")
+        window.minsize(400, 480)
+        window.configure(bg="#f2f6f3")
+        window.transient(self.root)
+
+        history = [{
+            "role": "assistant",
+            "content": (
+                "Hello! I'm your AidLink assistant. I can guide you through "
+                "submitting requests, understanding donations, and using the app. "
+                "You can write in English or Amharic."
+            ),
+        }]
+        self.chat_messages = history
+
+        header = tk.Frame(window, bg="#14532d", padx=20, pady=16)
+        header.pack(fill="x")
+        tk.Label(
+            header, text="🤖  AidLink Chatbot",
+            bg="#14532d", fg="white",
+            font=("Segoe UI", 17, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            header, text="Your community support assistant",
+            bg="#14532d", fg="#d1fae5",
+            font=("Segoe UI", 9),
+        ).pack(anchor="w", pady=(3, 0))
+
+        chat_card = tk.Frame(
+            window, bg="white",
+            highlightthickness=1, highlightbackground="#dce7df",
+        )
+        chat_card.pack(fill="both", expand=True, padx=14, pady=(14, 10))
+
+        self.chat_display = tk.Text(
+            chat_card, wrap="word", state="disabled",
+            bg="white", fg="#1f2937",
+            font=("Segoe UI", 10), relief="flat",
+            padx=14, pady=14, spacing3=7,
+        )
+        chat_scroll = ttk.Scrollbar(
+            chat_card, orient="vertical", command=self.chat_display.yview
+        )
+        self.chat_display.configure(yscrollcommand=chat_scroll.set)
+        self.chat_display.pack(side="left", fill="both", expand=True)
+        chat_scroll.pack(side="right", fill="y")
+        self.chat_display.tag_configure(
+            "bot_name", foreground="#15803d",
+            font=("Segoe UI", 9, "bold"), spacing1=8,
+        )
+        self.chat_display.tag_configure(
+            "user_name", foreground="#2563eb",
+            font=("Segoe UI", 9, "bold"), spacing1=8,
+        )
+        self.chat_display.tag_configure(
+            "bot_text", foreground="#263238",
+            font=("Segoe UI", 10), lmargin1=8, lmargin2=8,
+        )
+        self.chat_display.tag_configure(
+            "user_text", foreground="#1e3a8a",
+            font=("Segoe UI", 10), lmargin1=8, lmargin2=8,
+        )
+
+        composer = tk.Frame(window, bg="#f2f6f3", padx=14, pady=8)
+        composer.pack(fill="x")
+        composer.grid_columnconfigure(0, weight=1)
+
+        input_shell = tk.Frame(
+            composer, bg="white", padx=8, pady=7,
+            highlightthickness=1, highlightbackground="#cbd8cf",
+        )
+        input_shell.grid(row=0, column=0, sticky="ew")
+        input_shell.grid_columnconfigure(0, weight=1)
+
+        self.chat_input = tk.Text(
+            input_shell, height=3, wrap="word",
+            font=("Segoe UI", 10), bg="white",
+            fg="#202124", relief="flat", bd=0,
+            padx=7, pady=5, insertbackground="#15803d",
+        )
+        self.chat_input.grid(row=0, column=0, sticky="nsew")
+        self.chat_input.bind(
+            "<Control-Return>",
+            lambda _event: (self._send_chat_message(), "break")[1],
+        )
+
+        self.chat_send_button = tk.Button(
+            input_shell, text="➤",
+            command=self._send_chat_message,
+            bg="#16a34a", fg="white",
+            activebackground="#15803d", activeforeground="white",
+            font=("Segoe UI", 15, "bold"),
+            relief="flat", bd=0, padx=15, pady=7,
+            cursor="hand2",
+        )
+        self.chat_send_button.grid(row=0, column=1, padx=(8, 2), sticky="se")
+
+        tk.Label(
+            composer,
+            text="Enter a message in English or Amharic • Ctrl + Enter to send",
+            bg="#f2f6f3", fg="#718078",
+            font=("Segoe UI", 8),
+        ).grid(row=1, column=0, sticky="w", pady=(6, 0))
+
+        tk.Label(
+            window,
+            text="Never share passwords or private account details.",
+            bg="#f2f6f3", fg="#718078",
+            font=("Segoe UI", 8),
+        ).pack(pady=(0, 8))
+
+        self._append_chat_message("AidLink AI", history[0]["content"], is_user=False)
+        self.chat_input.focus_set()
+        window.protocol("WM_DELETE_WINDOW", self._close_chatbot)
+
+    def _close_chatbot(self):
+        """Close the chat window safely."""
+        if getattr(self, "chat_window", None) is not None:
+            try:
+                self.chat_window.destroy()
+            except tk.TclError:
+                pass
+        self.chat_window = None
+
+    def _append_chat_message(self, speaker, text, is_user=False):
+        """Append a formatted message to the chat history."""
+        if not getattr(self, "chat_display", None):
+            return
+        try:
+            self.chat_display.configure(state="normal")
+            self.chat_display.insert(
+                "end", speaker + "\n", "user_name" if is_user else "bot_name"
+            )
+            self.chat_display.insert(
+                "end", text + "\n\n", "user_text" if is_user else "bot_text"
+            )
+            self.chat_display.configure(state="disabled")
+            self.chat_display.see("end")
+        except tk.TclError:
+            pass
+
+    def _send_chat_message(self):
+        """Send the user's message to Groq without freezing the UI."""
+        user_text = self.chat_input.get("1.0", "end").strip()
+        if not user_text:
+            return
+
+        self.chat_input.delete("1.0", "end")
+        self._append_chat_message("You", user_text, is_user=True)
+        self.chat_messages.append({"role": "user", "content": user_text})
+        self.chat_send_button.configure(state="disabled", text="…")
+        self._append_chat_message("AidLink AI", "Thinking…")
+
+        # Keep the prompt history bounded so the conversation remains responsive.
+        request_history = self.chat_messages[-13:].copy()
+
+        def worker():
+            try:
+                answer = ai.chat_response(request_history)
+                self.chat_messages.append({"role": "assistant", "content": answer})
+                self.root.after(0, lambda: self._finish_chat_response(answer, None))
+            except Exception as exc:
+                self.root.after(
+                    0, lambda error=str(exc): self._finish_chat_response(None, error)
+                )
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _finish_chat_response(self, answer=None, error=None):
+        """Display the completed Groq response."""
+        try:
+            self.chat_send_button.configure(state="normal", text="➤")
+        except tk.TclError:
+            return
+
+        # Remove the latest temporary thinking message.
+        self.chat_display.configure(state="normal")
+        content = self.chat_display.get("1.0", "end")
+        marker = "AidLink AI\nThinking…\n\n"
+        position = content.rfind(marker)
+        if position >= 0:
+            self.chat_display.delete(
+                f"1.0+{position}c", f"1.0+{position + len(marker)}c"
+            )
+        self.chat_display.configure(state="disabled")
+
+        if error:
+            self._append_chat_message(
+                "AidLink AI",
+                "I couldn't get a response from Groq. Check your internet connection "
+                "and GROQ_API_KEY in the .env file.\n\nDetails: " + error,
+            )
+        else:
+            self._append_chat_message("AidLink AI", answer or "I couldn't create a response.")
+
+    # ============================================================
     #  AI ASSIST
     # ============================================================
     def show_ai_assist(self):
-        """Screen for running AI analysis on a selected request."""
+        """Modern AI request-analysis workspace."""
         self._set_screen("ai")
         self._clear_content()
 
-        tk.Label(self.content, text="AI Assist", bg=GREY_BG,
-                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(20, 5))
-        tk.Label(self.content,
-                 text="Select a request and click 'Analyze with AI' to get help understanding it.",
-                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
+        page_header = tk.Frame(self.content, bg=GREY_BG)
+        page_header.pack(fill="x", padx=28, pady=(24, 12))
+        tk.Label(
+            page_header, text="AI Request Assistant",
+            bg=GREY_BG, fg=GREEN_DARK,
+            font=("Segoe UI", 21, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            page_header,
+            text="Understand requests faster with AI-powered summaries and practical guidance.",
+            bg=GREY_BG, fg=GREY_TEXT, font=("Segoe UI", 10),
+        ).pack(anchor="w", pady=(5, 0))
 
-        top = tk.Frame(self.content, bg=GREY_BG)
-        top.pack(fill="x", padx=25, pady=15)
-        tk.Label(top, text="Request:", bg=GREY_BG, font=FONT_BODY).pack(side="left")
+        intro = tk.Frame(
+            self.content, bg="#e8f5ec",
+            highlightthickness=1, highlightbackground="#c7e4cf",
+        )
+        intro.pack(fill="x", padx=28, pady=(0, 14))
+        tk.Label(
+            intro, text="✦  Your AidLink analysis workspace",
+            bg="#e8f5ec", fg="#14532d",
+            font=("Segoe UI", 11, "bold"),
+        ).pack(anchor="w", padx=16, pady=(12, 3))
+        tk.Label(
+            intro,
+            text="Choose a submitted request to receive a clear summary, missing details, "
+                 "potential donor groups, and suggested next steps.",
+            bg="#e8f5ec", fg="#355b43",
+            font=("Segoe UI", 9), wraplength=850, justify="left",
+        ).pack(anchor="w", padx=16, pady=(0, 12))
 
-        self.ai_combo = ttk.Combobox(top, state="readonly", width=60,
-                                     font=FONT_BODY)
-        self.ai_combo.pack(side="left", padx=10)
+        selector_card = tk.Frame(
+            self.content, bg=WHITE,
+            highlightthickness=1, highlightbackground=BORDER,
+        )
+        selector_card.pack(fill="x", padx=28, pady=(0, 14))
+
+        tk.Label(
+            selector_card, text="SELECT A REQUEST",
+            bg=WHITE, fg="#64748b",
+            font=("Segoe UI", 8, "bold"),
+        ).pack(anchor="w", padx=16, pady=(13, 5))
+
+        controls = tk.Frame(selector_card, bg=WHITE)
+        controls.pack(fill="x", padx=16, pady=(0, 14))
+        self.ai_combo = ttk.Combobox(
+            controls, state="readonly", width=55, font=("Segoe UI", 10)
+        )
+        self.ai_combo.pack(side="left", fill="x", expand=True, ipady=5)
         self._refresh_ai_combo()
         self.ai_combo.bind("<<ComboboxSelected>>", self._on_ai_selected)
 
         self.btn_analyze = tk.Button(
-            top, text="🤖 Analyze with AI",
+            controls, text="✦  Analyze request",
             command=self._run_ai_analysis,
-            bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 10, "bold"),
-            relief="flat", padx=15, pady=6, cursor="hand2",
-            borderwidth=0
+            bg="#15803d", fg=WHITE,
+            activebackground="#166534", activeforeground=WHITE,
+            font=("Segoe UI", 10, "bold"),
+            relief="flat", padx=17, pady=10,
+            cursor="hand2", borderwidth=0,
         )
-        self.btn_analyze.pack(side="left", padx=5)
+        self.btn_analyze.pack(side="left", padx=(10, 0))
 
-        self.ai_panel = tk.Frame(self.content, bg=WHITE,
-                                 highlightthickness=1, highlightbackground=BORDER)
-        self.ai_panel.pack(fill="both", expand=True, padx=25, pady=(0, 20))
+        result_header = tk.Frame(self.content, bg=GREY_BG)
+        result_header.pack(fill="x", padx=28, pady=(2, 7))
+        tk.Label(
+            result_header, text="Analysis results",
+            bg=GREY_BG, fg=GREEN_DARK,
+            font=("Segoe UI", 13, "bold"),
+        ).pack(side="left")
+        tk.Label(
+            result_header, text="AI-generated guidance",
+            bg=GREY_BG, fg=GREY_TEXT,
+            font=("Segoe UI", 9),
+        ).pack(side="left", padx=10, pady=(3, 0))
 
-        self.ai_text = tk.Text(self.ai_panel, wrap="word", font=FONT_BODY,
-                               bg=WHITE, fg="#222", relief="flat",
-                               padx=20, pady=20, state="disabled")
-        scrollbar = ttk.Scrollbar(self.ai_panel, orient="vertical",
-                                  command=self.ai_text.yview)
+        self.ai_panel = tk.Frame(
+            self.content, bg=WHITE,
+            highlightthickness=1, highlightbackground=BORDER,
+        )
+        self.ai_panel.pack(fill="both", expand=True, padx=28, pady=(0, 22))
+
+        self.ai_text = tk.Text(
+            self.ai_panel, wrap="word", font=("Segoe UI", 10),
+            bg=WHITE, fg="#27332b", relief="flat",
+            padx=22, pady=20, state="disabled",
+            spacing3=7,
+        )
+        scrollbar = ttk.Scrollbar(
+            self.ai_panel, orient="vertical", command=self.ai_text.yview
+        )
         self.ai_text.configure(yscrollcommand=scrollbar.set)
         self.ai_text.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        # Text tags for nicer formatting
-        self.ai_text.tag_configure("h", font=("Segoe UI", 11, "bold"),
-                                   foreground=GREEN_DARK)
-        self.ai_text.tag_configure("k", font=("Segoe UI", 10, "bold"),
-                                   foreground="#333")
-        self.ai_text.tag_configure("demo", foreground="#c62828",
-                                   font=("Segoe UI", 9, "bold"))
+        self.ai_text.tag_configure(
+            "h", font=("Segoe UI", 11, "bold"), foreground=GREEN_DARK,
+            spacing1=9, spacing3=3,
+        )
+        self.ai_text.tag_configure(
+            "k", font=("Segoe UI", 10, "bold"), foreground="#334155"
+        )
+        self.ai_text.tag_configure(
+            "demo", foreground="#b45309", font=("Segoe UI", 9, "bold")
+        )
 
         self._write_ai_text(
-            "Select a request above and click 'Analyze with AI'.\n\n"
-            "The AI will summarize the request, suggest donor types, "
-            "identify missing information, and recommend next steps.\n\n"
-            "Note: The AI does not approve requests or verify anyone."
+            "Welcome to AidLink AI Assist\n\n"
+            "Select a request above, then choose “Analyze request”. Your analysis will "
+            "appear here with:\n\n"
+            "• A concise summary of the request\n"
+            "• Information that may still be missing\n"
+            "• Potentially suitable donor groups\n"
+            "• Practical next steps\n\n"
+            "AI provides guidance only. It does not approve requests or verify people."
         )
 
     def _refresh_ai_combo(self):
@@ -718,94 +1013,94 @@ class AidLinkApp:
         self.ai_text.config(state="disabled")
 
 
-def _run_ai_analysis(self):
-    """Run AI analysis in the background without freezing Tkinter."""
+    def _run_ai_analysis(self):
+        """Run AI analysis in the background without freezing Tkinter."""
 
-    sel = self.ai_combo.get().strip()
+        sel = self.ai_combo.get().strip()
 
-    if not sel:
-        messagebox.showinfo("No request", "Please submit a request first.")
-        return
-
-    try:
-        req_id = int(sel.split("—")[0].strip().replace("#", ""))
-    except ValueError:
-        messagebox.showerror("Error", "Could not read request id.")
-        return
-
-    req = db.get_request(req_id)
-
-    if not req:
-        messagebox.showerror("Not found", "Request no longer exists.")
-        return
-
-    # Show loading status
-    self._write_ai_text(
-        "⏳ AidLink AI is analyzing your request...\n"
-        "Please wait. You can still use the application."
-    )
-
-    self.btn_analyze.config(
-        state="disabled",
-        text="⏳ Analyzing..."
-    )
-
-    # This function runs after the background task finishes.
-    def finish_analysis(analysis=None, error=None):
-
-        self.btn_analyze.config(
-            state="normal",
-            text="🤖 Analyze with AI"
-        )
-
-        if error:
-            self._write_ai_text(
-                "❌ Analysis failed.\n\n"
-                f"Error: {error}"
-            )
+        if not sel:
+            messagebox.showinfo("No request", "Please submit a request first.")
             return
 
         try:
-            db.save_ai_analysis(
-                req_id,
-                analysis["summary"],
-                analysis["category"],
-                analysis["missing_info"],
-                analysis["donors"],
-                analysis["next_steps"]
+            req_id = int(sel.split("—")[0].strip().replace("#", ""))
+        except ValueError:
+            messagebox.showerror("Error", "Could not read request id.")
+            return
+
+        req = db.get_request(req_id)
+
+        if not req:
+            messagebox.showerror("Not found", "Request no longer exists.")
+            return
+
+        # Show loading status
+        self._write_ai_text(
+            "⏳ AidLink AI is analyzing your request...\n"
+            "Please wait. You can still use the application."
+        )
+
+        self.btn_analyze.config(
+            state="disabled",
+            text="⏳ Analyzing..."
+        )
+
+        # This function runs after the background task finishes.
+        def finish_analysis(analysis=None, error=None):
+
+            self.btn_analyze.config(
+                state="normal",
+                text="🤖 Analyze with AI"
             )
 
-            self._write_ai_structured(req_id, req, analysis)
+            if error:
+                self._write_ai_text(
+                    "❌ Analysis failed.\n\n"
+                    f"Error: {error}"
+                )
+                return
 
-        except Exception as e:
-            self._write_ai_text(
-                f"❌ Could not save or display the analysis:\n{e}"
-            )
+            try:
+                db.save_ai_analysis(
+                    req_id,
+                    analysis["summary"],
+                    analysis["category"],
+                    analysis["missing_info"],
+                    analysis["donors"],
+                    analysis["next_steps"]
+                )
 
-    # This function runs on a separate thread.
-    def background_task():
+                self._write_ai_structured(req_id, req, analysis)
 
-        try:
-            analysis = ai.analyze_request(
-                req["full_name"],
-                req["category"],
-                req["location"],
-                req["description"]
-            )
+            except Exception as e:
+                self._write_ai_text(
+                    f"❌ Could not save or display the analysis:\n{e}"
+                )
 
-            self.root.after(
-                0,
-                lambda: finish_analysis(analysis=analysis)
-            )
+        # This function runs on a separate thread.
+        def background_task():
 
-        except Exception as e:
-            self.root.after(
-                0,
-                lambda err=str(e): finish_analysis(error=err)
-            )
+            try:
+                analysis = ai.analyze_request(
+                    req["full_name"],
+                    req["category"],
+                    req["location"],
+                    req["description"]
+                )
 
-    # Start the background task
-    threading.Thread(
-        target=background_task,
-        daemon=True
-    ).start()
+                self.root.after(
+                    0,
+                    lambda: finish_analysis(analysis=analysis)
+                )
+
+            except Exception as e:
+                self.root.after(
+                    0,
+                    lambda err=str(e): finish_analysis(error=err)
+                )
+
+        # Start the background task
+        threading.Thread(
+            target=background_task,
+            daemon=True
+        ).start()
