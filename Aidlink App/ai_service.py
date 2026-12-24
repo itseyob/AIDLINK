@@ -284,7 +284,7 @@ def improve_request_description(description):
         raise RuntimeError("GROQ_API_KEY is missing or the OpenAI-compatible SDK is not installed.")
     try:
         response = client.chat.completions.create(
-            model=MODEL,
+            model=get_model_name(),
             messages=[
                 {
                     "role": "system",
@@ -347,7 +347,7 @@ def chat_response(messages, user_role=None):
     )
 
     response = client.chat.completions.create(
-        model=MODEL,
+        model=get_model_name(),
         messages=[{"role": "system", "content": system_prompt}] + messages,
         temperature=0.5,
         max_tokens=700,
