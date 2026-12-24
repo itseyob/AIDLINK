@@ -191,7 +191,20 @@ def analyze_request(full_name, category, location, description):
             raise ValueError("The AI returned an empty response.")
 
         raw = _strip_markdown_fences(raw)
-        data = json.loads(raw)
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            # Some model responses wrap the JSON in a short explanation.
+            start = raw.find("{")
+            end = raw.rfind("}")
+            if start < 0 or end <= start:
+                raise ValueError("The AI response did not contain valid JSON.")
+            data = json.loads(raw[start:end + 1])
+
+        required = ("summary", "category", "missing_info", "donors", "next_steps")
+        missing = [key for key in required if not isinstance(data.get(key), str) or not data.get(key).strip()]
+        if missing:
+            raise ValueError("The AI response is missing required fields: " + ", ".join(missing))
 
         return {
             "summary": data.get("summary", ""),
