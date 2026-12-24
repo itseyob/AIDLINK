@@ -105,8 +105,7 @@ class AidLinkApp:
             ("📊  Dashboard", self.show_dashboard),
             ("📝  Submit Request", self.show_submit),
             ("📋  All Requests", self.show_all_requests),
-            ("🎯  Campaigns", self.show_campaigns),
-            ("🤝  Donor Contributions", self.show_campaigns),
+            ("🎯  Campaigns & Contributions", self.show_campaigns),
             ("🤖  AI Assist", self.show_ai_assist),
         ]
         for label, cmd in nav_items:
