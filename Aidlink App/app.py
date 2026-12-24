@@ -21,10 +21,10 @@ import database as db
 import ai_service as ai
 
 # ---------- Color palette (green & white) ----------
-GREEN_DARK = "#14532D"
-GREEN_MAIN = "#15803D"
-GREEN_LIGHT = "#BBF7D0"
-GREEN_HOVER = "#166534"
+GREEN_DARK = "#00321B"
+GREEN_MAIN = "#004225"
+GREEN_LIGHT = "#B8D4C2"
+GREEN_HOVER = "#002D19"
 WHITE = "#FFFFFF"
 GREY_BG = "#F4F7F5"
 GREY_TEXT = "#647067"
@@ -147,10 +147,33 @@ class AidLinkApp:
         btn.bind("<Leave>", lambda e: btn.config(bg=GREEN_DARK))
 
     # ---------- Screen switching ----------
+    def _back_to_role_home(self):
+        if not self.current_user:
+            return self.show_welcome()
+        role = self.current_user["role"]
+        if role == "requester":
+            self.show_requester_home()
+        elif role == "donor":
+            self.show_donor_home()
+        else:
+            self.show_dashboard()
+
     def _clear_content(self):
-        """Destroy all widgets inside the content area."""
+        """Clear the page and add a consistent back-to-home control."""
         for w in self.content.winfo_children():
             w.destroy()
+        if self.current_user and self.current_screen not in (
+            "welcome", "requester_home", "donor_home", "dashboard"
+        ):
+            bar = tk.Frame(self.content, bg=GREY_BG)
+            bar.pack(fill="x", padx=24, pady=(10, 0))
+            tk.Button(
+                bar, text="← Back to my home",
+                command=self._back_to_role_home,
+                bg=WHITE, fg=GREEN_DARK, activebackground=GREEN_LIGHT,
+                relief="flat", bd=0, padx=13, pady=7,
+                font=("Segoe UI", 9, "bold"), cursor="hand2"
+            ).pack(side="left")
 
     def _set_screen(self, name):
         self.current_screen = name
@@ -202,37 +225,60 @@ class AidLinkApp:
             return
         self._set_screen("my_requests")
         self._clear_content()
-        tk.Label(self.content, text="My Requests", bg=GREY_BG, fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=20)
-        for req in db.get_user_requests(self.current_user["id"]):
-            self._mini_request_row(self.content, req)
-
-    def show_donor_network(self):
-        if not self._require_role("donor", "admin"):
-            return
-        self._set_screen("donor_network")
-        self._clear_content()
-        tk.Label(self.content, text="Donor Network · Open requests", bg=GREY_BG,
-                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(22, 8))
-        tk.Label(self.content, text="Browse community needs. Contact and handover arrangements should be coordinated safely.",
-                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25)
-        requests = [r for r in db.get_all_requests() if r["status"] == "Open"]
+        tk.Label(self.content, text="My Requests", bg=GREY_BG, fg=GREEN_DARK,
+                 font=FONT_TITLE).pack(anchor="w", padx=25, pady=15)
+        requests = db.get_user_requests(self.current_user["id"])
+        if not requests:
+            tk.Label(self.content, text="You have not submitted a request yet.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=12)
         for req in requests:
             card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
                             highlightbackground=BORDER, padx=16, pady=12)
-            card.pack(fill="x", padx=25, pady=5)
-            tk.Label(card, text=f"#{req['id']} · {req['category']} · {req['location']}",
-                     bg=WHITE, fg=GREEN_DARK,
-                     font=("Segoe UI", 10, "bold")).pack(anchor="w")
+            card.pack(fill="x", padx=25, pady=6)
+            tk.Label(card, text=f"#{req['id']} · {req['category']} · {req['location']} · {req['status']}",
+                     bg=WHITE, fg=GREEN_DARK, font=("Segoe UI", 10, "bold")).pack(anchor="w")
             tk.Label(card, text=req["description"], bg=WHITE, fg=GREY_TEXT,
-                     font=FONT_BODY, wraplength=850, justify="left").pack(anchor="w", pady=(5, 0))
-            tk.Label(card, text="Requester identity is not shown in the donor directory.",
-                     bg=WHITE, fg=GREY_TEXT, font=("Segoe UI", 8)).pack(anchor="w", pady=(5, 0))
-        tk.Button(self.content, text="Explore campaigns and make an offer",
-                  command=self.show_campaigns, bg=GREEN_MAIN, fg=WHITE,
-                  relief="flat", padx=16, pady=9).pack(anchor="w", padx=25, pady=12)
-        if not requests:
-            tk.Label(self.content, text="No open requests are listed yet.", bg=GREY_BG,
-                     fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=15)
+                     font=FONT_BODY, wraplength=850, justify="left").pack(anchor="w", pady=6)
+            if req["status"] == "Open" and not db.has_linked_contribution(req["id"]):
+                tk.Button(card, text="Edit request",
+                          command=lambda rid=req["id"]: self.show_edit_request(rid),
+                          bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=7).pack(anchor="e")
+            else:
+                reason = ("A donor offer is linked. This request is locked from editing."
+                          if db.has_linked_contribution(req["id"])
+                          else "This request is no longer open and cannot be edited.")
+                tk.Label(card, text="🔒 " + reason, bg=WHITE, fg=GREY_TEXT,
+                         font=FONT_SMALL).pack(anchor="w")
+
+    def show_donor_network(self):
+        if not self._require_role("requester", "donor", "admin"):
+            return
+        self._set_screen("donor_network")
+        self._clear_content()
+        tk.Label(self.content, text="Donor Network · Donor profiles", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w", padx=25, pady=(18, 8))
+        tk.Label(self.content, text="Discover community members who have chosen to create a donor profile. No private contact details are displayed.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY, wraplength=850,
+                 justify="left").pack(anchor="w", padx=25, pady=(0, 10))
+        profiles = db.get_donor_profiles()
+        for profile in profiles:
+            card = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                            highlightbackground=BORDER, padx=17, pady=13)
+            card.pack(fill="x", padx=25, pady=6)
+            tk.Label(card, text="🤝  " + profile["full_name"], bg=WHITE,
+                     fg=GREEN_DARK, font=("Segoe UI", 12, "bold")).pack(anchor="w")
+            if profile.get("donor_location"):
+                tk.Label(card, text="📍 " + profile["donor_location"], bg=WHITE,
+                         fg=GREY_TEXT, font=FONT_SMALL).pack(anchor="w", pady=(4, 0))
+            if profile.get("donor_bio"):
+                tk.Label(card, text=profile["donor_bio"], bg=WHITE, fg=GREY_TEXT,
+                         font=FONT_BODY, wraplength=850, justify="left").pack(anchor="w", pady=(6, 0))
+            if profile.get("donor_interests"):
+                tk.Label(card, text="Interested in: " + profile["donor_interests"],
+                         bg=WHITE, fg=GREEN_MAIN, font=FONT_SMALL).pack(anchor="w", pady=(5, 0))
+        if not profiles:
+            tk.Label(self.content, text="No donor profiles have been created yet.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", padx=25, pady=16)
 
     def show_my_contributions(self):
         if not self._require_role("donor"):
@@ -425,6 +471,7 @@ class AidLinkApp:
         if role == "requester":
             items += [("📝  Submit Request", self.show_submit),
                       ("📌  My Requests", self.show_my_requests),
+                      ("🤝  Donor Network", self.show_donor_network),
                       ("🎯  Campaigns", self.show_campaigns)]
         elif role == "donor":
             items += [("🤝  Donor Network", self.show_donor_network),
@@ -538,10 +585,10 @@ class AidLinkApp:
         global GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER, WHITE, GREY_BG, GREY_TEXT, BORDER
         self.dark_mode = not self.dark_mode
         if self.dark_mode:
-            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#10251b", "#2f9d61", "#b7f0ce", "#1e4932"
+            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#001F13", "#176B45", "#B8D4C2", "#00321B"
             WHITE, GREY_BG, GREY_TEXT, BORDER = "#1d2b24", "#111b16", "#bdc9c0", "#34483b"
         else:
-            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#14532D", "#15803D", "#BBF7D0", "#166534"
+            GREEN_DARK, GREEN_MAIN, GREEN_LIGHT, GREEN_HOVER = "#00321B", "#004225", "#B8D4C2", "#002D19"
             WHITE, GREY_BG, GREY_TEXT, BORDER = "#FFFFFF", "#F4F7F5", "#647067", "#DCE7DF"
         self.root.configure(bg=GREY_BG)
         self.sidebar.configure(bg=GREEN_DARK)
