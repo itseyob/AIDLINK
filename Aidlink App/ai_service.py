@@ -20,6 +20,11 @@ except ImportError:
 
 # Groq configuration
 MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
+
+
+def get_model_name():
+    """Return the configured Groq model identifier."""
+    return MODEL
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
 
 
