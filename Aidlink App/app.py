@@ -154,7 +154,7 @@ class AidLinkApp:
             cursor="hand2", borderwidth=0
         )
         btn.pack(side=side, fill="x", pady=2)
-        btn.bind("<Enter">, lambda e: btn.config(bg=GREEN_HOVER))
+        btn.bind("<Enter>", lambda e: btn.config(bg=GREEN_HOVER))
         btn.bind("<Leave>", lambda e: btn.config(bg=GREEN_DARK))
 
     # ---------- Screen switching ----------
