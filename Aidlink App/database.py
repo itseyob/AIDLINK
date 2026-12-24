@@ -156,7 +156,7 @@ def get_donor_profiles():
     conn = get_connection()
     conn.row_factory = sqlite3.Row
     rows = [dict(row) for row in conn.execute(
-        """SELECT id, full_name, donor_location, donor_bio, donor_interests, date_created
+        """SELECT id, full_name, username, donor_location, donor_bio, donor_interests, date_created
            FROM users WHERE role = 'donor' ORDER BY full_name COLLATE NOCASE"""
     ).fetchall()]
     conn.close()
@@ -360,6 +360,19 @@ def add_campaign(title, description, goal_amount):
 def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note, request_id=None, donor_user_id=None):
     conn = get_connection()
     cur = conn.cursor()
+    if campaign_id is None:
+        row = cur.execute(
+            "SELECT id FROM campaigns WHERE title = 'Direct Request Support' LIMIT 1"
+        ).fetchone()
+        if row:
+            campaign_id = row[0]
+        else:
+            cur.execute(
+                "INSERT INTO campaigns (title, description, goal_amount, date_created) VALUES (?, ?, ?, ?)",
+                ("Direct Request Support", "Internal grouping for direct offers to individual requests.", 0,
+                 datetime.now().strftime("%Y-%m-%d %H:%M"))
+            )
+            campaign_id = cur.lastrowid
     cur.execute("""
         INSERT INTO contributions
         (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted, request_id, donor_user_id)
@@ -370,6 +383,18 @@ def add_contribution(campaign_id, donor_name, contribution_type, amount, item_de
     conn.commit()
     conn.close()
     return contribution_id
+
+
+def get_open_requests_for_donors():
+    """Return open assistance requests visible to donor accounts."""
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(row) for row in conn.execute(
+        """SELECT id, full_name, category, location, description, date_submitted, campaign_id
+           FROM requests WHERE status = 'Open' ORDER BY id DESC"""
+    ).fetchall()]
+    conn.close()
+    return rows
 
 
 def get_requests_by_campaign(campaign_id):
