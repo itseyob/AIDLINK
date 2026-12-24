@@ -1543,8 +1543,8 @@ class AidLinkApp:
         window = tk.Toplevel(self.root)
         self.chat_window = window
         window.title("AidLink Chatbot")
-        window.geometry("520x650")
-        window.minsize(400, 480)
+        window.geometry("560x740")
+        window.minsize(460, 600)
         window.configure(bg="#f2f6f3")
         window.transient(self.root)
 
@@ -1558,16 +1558,16 @@ class AidLinkApp:
         }]
         self.chat_messages = history
 
-        header = tk.Frame(window, bg="#14532d", padx=20, pady=16)
+        header = tk.Frame(window, bg=GREEN_DARK, padx=20, pady=16)
         header.pack(fill="x")
         tk.Label(
             header, text="🤖  AidLink Chatbot",
-            bg="#14532d", fg="white",
+            bg=GREEN_DARK, fg="white",
             font=("Segoe UI", 17, "bold"),
         ).pack(anchor="w")
         tk.Label(
             header, text="Your community support assistant",
-            bg="#14532d", fg="#d1fae5",
+            bg=GREEN_DARK, fg="#d1fae5",
             font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(3, 0))
 
@@ -1640,23 +1640,35 @@ class AidLinkApp:
         )
 
         composer = tk.Frame(window, bg="#f2f6f3", padx=14, pady=8)
-        composer.pack(fill="x")
+        composer.pack(fill="x", side="bottom")
         composer.grid_columnconfigure(0, weight=1)
+        tk.Label(
+            composer, text="WRITE A MESSAGE",
+            bg="#f2f6f3", fg=GREEN_DARK,
+            font=("Segoe UI", 9, "bold"),
+        ).grid(row=0, column=0, sticky="w", pady=(0, 5))
 
         input_shell = tk.Frame(
             composer, bg="white", padx=8, pady=7,
-            highlightthickness=1, highlightbackground="#cbd8cf",
+            highlightthickness=2, highlightbackground=GREEN_MAIN,
         )
-        input_shell.grid(row=0, column=0, sticky="ew")
+        input_shell.grid(row=1, column=0, sticky="ew")
         input_shell.grid_columnconfigure(0, weight=1)
 
         self.chat_input = tk.Text(
-            input_shell, height=3, wrap="word",
-            font=("Segoe UI", 10), bg="white",
+            input_shell, height=4, wrap="word",
+            font=("Segoe UI", 11), bg="white",
             fg="#202124", relief="flat", bd=0,
-            padx=7, pady=5, insertbackground="#15803d",
+            padx=9, pady=8, insertbackground=GREEN_MAIN,
         )
         self.chat_input.grid(row=0, column=0, sticky="nsew")
+        self.chat_input.insert("1.0", "Type your question here…")
+        self.chat_input.config(fg="#8a948e")
+        def clear_chat_placeholder(_event=None):
+            if self.chat_input.get("1.0", "end").strip() == "Type your question here…":
+                self.chat_input.delete("1.0", "end")
+                self.chat_input.config(fg="#202124")
+        self.chat_input.bind("<FocusIn>", clear_chat_placeholder)
         self.chat_input.bind(
             "<Control-Return>",
             lambda _event: (self._send_chat_message(), "break")[1],
@@ -1665,8 +1677,8 @@ class AidLinkApp:
         self.chat_send_button = tk.Button(
             input_shell, text="➤",
             command=self._send_chat_message,
-            bg="#16a34a", fg="white",
-            activebackground="#15803d", activeforeground="white",
+            bg=GREEN_MAIN, fg="white",
+            activebackground=GREEN_HOVER, activeforeground="white",
             font=("Segoe UI", 15, "bold"),
             relief="flat", bd=0, padx=15, pady=7,
             cursor="hand2",
@@ -1675,7 +1687,7 @@ class AidLinkApp:
 
         tk.Label(
             composer,
-            text="Enter a message in English or Amharic • Ctrl + Enter to send",
+            text="Type in English or Amharic. Press Ctrl + Enter or tap Send.",
             bg="#f2f6f3", fg="#718078",
             font=("Segoe UI", 8),
         ).grid(row=1, column=0, sticky="w", pady=(6, 0))
@@ -1805,6 +1817,11 @@ class AidLinkApp:
 
         page_header = tk.Frame(self.content, bg=GREY_BG)
         page_header.pack(fill="x", padx=28, pady=(24, 12))
+        tk.Button(page_header, text="Test Groq connection",
+                  command=self._test_ai_connection, bg=GREEN_MAIN, fg=WHITE,
+                  relief="flat", padx=12, pady=7).pack(side="right")
+        tk.Label(page_header, text="Model: " + ai.get_model_name(),
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_SMALL).pack(side="right", padx=12)
         tk.Label(
             page_header, text="AI Request Assistant",
             bg=GREY_BG, fg=GREEN_DARK,
@@ -2002,6 +2019,24 @@ class AidLinkApp:
 
         self.ai_text.config(state="disabled")
 
+
+    def _test_ai_connection(self):
+        if self.current_screen != "ai":
+            return
+        self._write_ai_text("Testing the Groq connection and configured model…")
+        def worker():
+            try:
+                result = ai.test_groq_connection()
+                self.root.after(0, lambda: self._write_ai_text(
+                    "✓ Groq connection successful.\n\nModel: " + ai.get_model_name() +
+                    "\n\nTest response: " + result
+                ))
+            except Exception as exc:
+                self.root.after(0, lambda err=str(exc): self._write_ai_text(
+                    "✕ Groq connection failed.\n\n" + err +
+                    "\n\nCheck the GROQ_API_KEY and optional GROQ_MODEL values in your .env file."
+                ))
+        threading.Thread(target=worker, daemon=True).start()
 
     def _run_ai_analysis(self):
         """Run AI analysis in the background without freezing Tkinter."""
