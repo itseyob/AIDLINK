@@ -166,6 +166,82 @@ class AidLinkApp:
 
 
     # ============================================================
+    #  ABOUT AIDLINK
+    # ============================================================
+    def show_about(self):
+        """Display basic information about the AidLink project."""
+        self._set_screen("about")
+        self._clear_content()
+
+        page = tk.Frame(self.content, bg=GREY_BG)
+        page.pack(fill="both", expand=True, padx=32, pady=28)
+
+        card = tk.Frame(
+            page, bg=WHITE,
+            highlightthickness=1, highlightbackground=BORDER
+        )
+        card.pack(fill="both", expand=True)
+
+        hero = tk.Frame(card, bg=GREEN_DARK, padx=28, pady=24)
+        hero.pack(fill="x")
+        self._draw_aidlink_logo(hero, size=88, background=GREEN_DARK)
+        tk.Label(
+            hero, text="About AidLink",
+            bg=GREEN_DARK, fg=WHITE,
+            font=("Segoe UI", 23, "bold")
+        ).pack(anchor="w", pady=(12, 3))
+        tk.Label(
+            hero, text="Connecting Kindness. Changing Lives.",
+            bg=GREEN_DARK, fg="#D1FAE5",
+            font=("Segoe UI", 11)
+        ).pack(anchor="w")
+
+        body = tk.Frame(card, bg=WHITE, padx=30, pady=26)
+        body.pack(fill="both", expand=True)
+        tk.Label(
+            body, text="A community assistance platform",
+            bg=WHITE, fg=GREEN_DARK,
+            font=("Segoe UI", 16, "bold")
+        ).pack(anchor="w")
+        tk.Label(
+            body,
+            text=(
+                "AidLink is designed to help organize requests for essential "
+                "support and make it easier for potential donors to discover "
+                "ways to help. The desktop application includes request "
+                "management, AI-powered guidance and request analysis."
+            ),
+            bg=WHITE, fg=GREY_TEXT,
+            font=("Segoe UI", 11), wraplength=760, justify="left"
+        ).pack(anchor="w", pady=(10, 20))
+
+        features = [
+            ("Community requests", "Organize needs such as food, clothing and financial support."),
+            ("Donor coordination", "Make assistance requests easier to review and manage."),
+            ("AI assistance", "Get summaries and practical guidance. AI does not verify or approve requests."),
+        ]
+        for title, description in features:
+            item = tk.Frame(body, bg="#F4F7F5", padx=16, pady=12)
+            item.pack(fill="x", pady=5)
+            tk.Label(
+                item, text=title, bg="#F4F7F5", fg=GREEN_DARK,
+                font=("Segoe UI", 10, "bold")
+            ).pack(anchor="w")
+            tk.Label(
+                item, text=description, bg="#F4F7F5", fg=GREY_TEXT,
+                font=("Segoe UI", 9), wraplength=740, justify="left"
+            ).pack(anchor="w", pady=(3, 0))
+
+        tk.Button(
+            body, text="← Back to dashboard",
+            command=self.show_dashboard,
+            bg=GREEN_MAIN, fg=WHITE,
+            activebackground=GREEN_HOVER, activeforeground=WHITE,
+            font=("Segoe UI", 10, "bold"), relief="flat",
+            padx=18, pady=10, cursor="hand2", bd=0
+        ).pack(anchor="w", pady=(18, 0))
+
+    # ============================================================
     #  WELCOME / LAUNCH SCREEN
     # ============================================================
     def _draw_aidlink_logo(self, parent, size=116, background="#14532d"):
