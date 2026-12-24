@@ -1886,17 +1886,17 @@ class AidLinkApp:
 
         # This function runs after the background task finishes.
         def finish_analysis(analysis=None, error=None):
-
-            self.btn_analyze.config(
-                state="normal",
-                text="🤖 Analyze with AI"
-            )
-
+            # A user may navigate away while the background request is running.
+            # Never update widgets that have already been destroyed.
             if error:
-                self._write_ai_text(
-                    "❌ Analysis failed.\n\n"
-                    f"Error: {error}"
-                )
+                if self.current_screen == "ai":
+                    try:
+                        self.btn_analyze.config(state="normal", text="🤖 Analyze with AI")
+                        self._write_ai_text("❌ Analysis failed.\\n\\n" + f"Error: {error}")
+                    except tk.TclError:
+                        pass
+                else:
+                    messagebox.showerror("AI analysis failed", str(error))
                 return
 
             try:
@@ -1908,13 +1908,24 @@ class AidLinkApp:
                     analysis["donors"],
                     analysis["next_steps"]
                 )
+            except Exception as exc:
+                if self.current_screen == "ai":
+                    try:
+                        self.btn_analyze.config(state="normal", text="🤖 Analyze with AI")
+                        self._write_ai_text(f"❌ Could not save the analysis:\\n{exc}")
+                    except tk.TclError:
+                        pass
+                return
 
+            if self.current_screen != "ai":
+                return
+            try:
+                if not self.btn_analyze.winfo_exists() or not self.ai_text.winfo_exists():
+                    return
+                self.btn_analyze.config(state="normal", text="🤖 Analyze with AI")
                 self._write_ai_structured(req_id, req, analysis)
-
-            except Exception as e:
-                self._write_ai_text(
-                    f"❌ Could not save or display the analysis:\n{e}"
-                )
+            except tk.TclError:
+                return
 
         # This function runs on a separate thread.
         def background_task():
