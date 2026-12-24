@@ -39,20 +39,50 @@ def init_db():
             ai_next_steps TEXT
         )
     """)
+    # Campaigns and donor offers. CREATE IF NOT EXISTS keeps existing databases safe.
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS campaigns (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            description TEXT NOT NULL,
+            goal_amount REAL NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'Active',
+            date_created TEXT NOT NULL
+        )
+    """)
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS contributions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            campaign_id INTEGER NOT NULL,
+            donor_name TEXT NOT NULL,
+            contribution_type TEXT NOT NULL,
+            amount REAL NOT NULL DEFAULT 0,
+            item_description TEXT NOT NULL DEFAULT '',
+            note TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL DEFAULT 'Pending',
+            date_submitted TEXT NOT NULL,
+            FOREIGN KEY(campaign_id) REFERENCES campaigns(id)
+        )
+    """)
+    # Add campaign_id to older request databases without deleting existing records.
+    cur.execute("PRAGMA table_info(requests)")
+    request_columns = [row[1] for row in cur.fetchall()]
+    if "campaign_id" not in request_columns:
+        cur.execute("ALTER TABLE requests ADD COLUMN campaign_id INTEGER")
     conn.commit()
     conn.close()
 
 
-def add_request(full_name, category, location, description):
+def add_request(full_name, category, location, description, campaign_id=None):
     """Insert a new request and return its new id."""
     conn = get_connection()
     cur = conn.cursor()
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     cur.execute(
         """INSERT INTO requests
-           (full_name, category, location, description, status, date_submitted)
-           VALUES (?, ?, ?, ?, 'Open', ?)""",
-        (full_name, category, location, description, now),
+           (full_name, category, location, description, status, date_submitted, campaign_id)
+           VALUES (?, ?, ?, ?, 'Open', ?, ?)""",
+        (full_name, category, location, description, now, campaign_id),
     )
     conn.commit()
     new_id = cur.lastrowid
@@ -138,3 +168,74 @@ def get_dashboard_stats():
 
     conn.close()
     return stats
+
+
+def get_campaigns():
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    rows = [dict(r) for r in conn.execute(
+        "SELECT * FROM campaigns ORDER BY id DESC"
+    ).fetchall()]
+    conn.close()
+    return rows
+
+
+def add_campaign(title, description, goal_amount):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute(
+        "INSERT INTO campaigns (title, description, goal_amount, date_created) VALUES (?, ?, ?, ?)",
+        (title, description, goal_amount, datetime.now().strftime("%Y-%m-%d %H:%M"))
+    )
+    campaign_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return campaign_id
+
+
+def add_contribution(campaign_id, donor_name, contribution_type, amount, item_description, note):
+    conn = get_connection()
+    cur = conn.cursor()
+    cur.execute("""
+        INSERT INTO contributions
+        (campaign_id, donor_name, contribution_type, amount, item_description, note, date_submitted)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+    """, (campaign_id, donor_name, contribution_type, amount, item_description,
+          note, datetime.now().strftime("%Y-%m-%d %H:%M")))
+    contribution_id = cur.lastrowid
+    conn.commit()
+    conn.close()
+    return contribution_id
+
+
+def get_contributions(campaign_id=None):
+    conn = get_connection()
+    conn.row_factory = sqlite3.Row
+    query = """SELECT contributions.*, campaigns.title AS campaign_title
+               FROM contributions JOIN campaigns ON campaigns.id = contributions.campaign_id"""
+    params = ()
+    if campaign_id is not None:
+        query += " WHERE contributions.campaign_id = ?"
+        params = (campaign_id,)
+    query += " ORDER BY contributions.id DESC"
+    rows = [dict(r) for r in conn.execute(query, params).fetchall()]
+    conn.close()
+    return rows
+
+
+def update_contribution_status(contribution_id, status):
+    conn = get_connection()
+    conn.execute("UPDATE contributions SET status = ? WHERE id = ?",
+                 (status, contribution_id))
+    conn.commit()
+    conn.close()
+
+
+def get_campaign_raised(campaign_id):
+    conn = get_connection()
+    row = conn.execute("""
+        SELECT COALESCE(SUM(amount), 0) FROM contributions
+        WHERE campaign_id = ? AND contribution_type = 'Money' AND status = 'Approved'
+    """, (campaign_id,)).fetchone()
+    conn.close()
+    return float(row[0] or 0)
