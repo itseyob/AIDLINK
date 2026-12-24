@@ -203,11 +203,11 @@ def analyze_request(full_name, category, location, description):
         }
 
     except Exception as e:
-        return _demo_analysis(
-            description,
-            category,
-            error=str(e)
-        )
+        # Do not disguise a real API failure as a successful demo analysis.
+        raise RuntimeError(
+            "Groq analysis request failed. Check your API key, internet connection, "
+            "model availability, and package version. Details: " + str(e)
+        ) from e
 
 
 
