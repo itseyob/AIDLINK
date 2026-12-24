@@ -21,14 +21,14 @@ import database as db
 import ai_service as ai
 
 # ---------- Color palette (green & white) ----------
-GREEN_DARK = "#1b5e20"
-GREEN_MAIN = "#2e7d32"
-GREEN_LIGHT = "#a5d6a7"
-GREEN_HOVER = "#1b4d1f"
-WHITE = "#ffffff"
-GREY_BG = "#f4f6f8"
-GREY_TEXT = "#5a5a5a"
-BORDER = "#d0d7de"
+GREEN_DARK = "#14532D"
+GREEN_MAIN = "#15803D"
+GREEN_LIGHT = "#BBF7D0"
+GREEN_HOVER = "#166534"
+WHITE = "#FFFFFF"
+GREY_BG = "#F4F7F5"
+GREY_TEXT = "#647067"
+BORDER = "#DCE7DF"
 
 FONT_TITLE = ("Segoe UI", 18, "bold")
 FONT_H2 = ("Segoe UI", 13, "bold")
@@ -55,7 +55,7 @@ class AidLinkApp:
         self.selected_request_id = None
 
         self._build_layout()
-        self.show_dashboard()
+        self.show_welcome()
         self._bind_shortcuts()
 
         # One-time demo-mode warning
@@ -163,6 +163,138 @@ class AidLinkApp:
 
     def _set_screen(self, name):
         self.current_screen = name
+
+
+    # ============================================================
+    #  WELCOME / LAUNCH SCREEN
+    # ============================================================
+    def _draw_aidlink_logo(self, parent, size=116, background="#14532d"):
+        """Draw a compact AidLink mark: a heart held by helping hands."""
+        canvas = tk.Canvas(
+            parent, width=size, height=size, bg=background,
+            highlightthickness=0, bd=0
+        )
+        canvas.pack()
+        pad = size * 0.12
+        canvas.create_oval(
+            pad, pad, size - pad, size - pad,
+            fill="#1f7a45", outline="#86efac", width=max(1, int(size * .018))
+        )
+        # Open, supportive hands
+        canvas.create_arc(
+            size*.23, size*.42, size*.78, size*.82,
+            start=205, extent=125, style="arc",
+            outline="#D1FAE5", width=max(3, int(size*.055))
+        )
+        canvas.create_arc(
+            size*.23, size*.42, size*.78, size*.82,
+            start=210, extent=-125, style="arc",
+            outline="#D1FAE5", width=max(3, int(size*.055))
+        )
+        # Heart symbol
+        cx, cy = size*.50, size*.43
+        canvas.create_polygon(
+            cx, cy+size*.20,
+            cx-size*.22, cy-size*.01,
+            cx-size*.22, cy-size*.12,
+            cx-size*.15, cy-size*.18,
+            cx-size*.07, cy-size*.17,
+            cx, cy-size*.08,
+            cx+size*.07, cy-size*.17,
+            cx+size*.15, cy-size*.18,
+            cx+size*.22, cy-size*.12,
+            cx+size*.22, cy-size*.01,
+            fill="#FFFFFF", outline=""
+        )
+        return canvas
+
+    def show_welcome(self):
+        """Show a split welcome screen before entering the existing app."""
+        self._set_screen("welcome")
+        self._clear_content()
+
+        shell = tk.Frame(self.content, bg=WHITE)
+        shell.pack(fill="both", expand=True, padx=22, pady=22)
+
+        left = tk.Frame(shell, bg="#14532d", width=460)
+        left.pack(side="left", fill="both", expand=True)
+        left.pack_propagate(False)
+
+        brand_area = tk.Frame(left, bg="#14532d")
+        brand_area.pack(fill="both", expand=True, padx=42, pady=34)
+
+        logo_wrap = tk.Frame(brand_area, bg="#14532d")
+        logo_wrap.pack(anchor="w", pady=(12, 22))
+        self._draw_aidlink_logo(logo_wrap, size=112)
+
+        tk.Label(
+            brand_area, text="AidLink",
+            bg="#14532d", fg="white",
+            font=("Segoe UI", 32, "bold")
+        ).pack(anchor="w")
+        tk.Label(
+            brand_area, text="Connecting Kindness. Changing Lives.",
+            bg="#14532d", fg="#D1FAE5",
+            font=("Segoe UI", 14, "bold"), wraplength=360, justify="left"
+        ).pack(anchor="w", pady=(8, 22))
+
+        highlights = [
+            ("01", "Connect people with essential support"),
+            ("02", "Organize food, money and clothing requests"),
+            ("03", "Use AI for clearer guidance and insights"),
+        ]
+        for number, label in highlights:
+            line = tk.Frame(brand_area, bg="#14532d")
+            line.pack(fill="x", anchor="w", pady=9)
+            tk.Label(
+                line, text=number, bg="#1F7A45", fg="#FFFFFF",
+                font=("Segoe UI", 9, "bold"), padx=9, pady=6
+            ).pack(side="left")
+            tk.Label(
+                line, text=label, bg="#14532d", fg="#ECFDF5",
+                font=("Segoe UI", 10), wraplength=290, justify="left"
+            ).pack(side="left", padx=12)
+
+        right = tk.Frame(shell, bg="#FFFFFF", width=430)
+        right.pack(side="right", fill="both", expand=True)
+        right.pack_propagate(False)
+
+        welcome_card = tk.Frame(right, bg="#FFFFFF")
+        welcome_card.place(relx=.5, rely=.48, anchor="center", relwidth=.78)
+
+        tk.Label(
+            welcome_card, text="WELCOME TO AIDLINK",
+            bg="#FFFFFF", fg="#15803D",
+            font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w", pady=(0, 12))
+        tk.Label(
+            welcome_card, text="Small acts.\nBig impact.",
+            bg="#FFFFFF", fg="#163A27",
+            font=("Segoe UI", 29, "bold"), justify="left"
+        ).pack(anchor="w")
+        tk.Label(
+            welcome_card,
+            text="A community assistance platform that helps organize needs, "
+                 "connect potential donors, and make support easier to coordinate.",
+            bg="#FFFFFF", fg="#647067",
+            font=("Segoe UI", 11), wraplength=340, justify="left"
+        ).pack(anchor="w", pady=(14, 26))
+
+        tk.Button(
+            welcome_card, text="Open AidLink  →",
+            command=self.show_dashboard,
+            bg="#15803D", fg="#FFFFFF",
+            activebackground="#166534", activeforeground="#FFFFFF",
+            font=("Segoe UI", 11, "bold"), relief="flat",
+            padx=24, pady=13, cursor="hand2", bd=0
+        ).pack(anchor="w")
+
+        tk.Label(
+            welcome_card,
+            text="Your workspace for community support",
+            bg="#FFFFFF", fg="#94A39A",
+            font=("Segoe UI", 9)
+        ).pack(anchor="w", pady=(18, 0))
 
     # ============================================================
     #  DASHBOARD
@@ -638,6 +770,39 @@ class AidLinkApp:
             font=("Segoe UI", 9),
         ).pack(anchor="w", pady=(3, 0))
 
+        header_actions = tk.Frame(header, bg="#14532d")
+        header_actions.place(relx=1.0, rely=0.05, anchor="ne")
+        tk.Button(
+            header_actions, text="Clear",
+            command=self._clear_chat_history,
+            bg="#1f7a45", fg="white", activebackground="#166534",
+            relief="flat", bd=0, padx=10, pady=5,
+            font=("Segoe UI", 8, "bold"), cursor="hand2"
+        ).pack(side="left", padx=(0, 6))
+        tk.Button(
+            header_actions, text="—",
+            command=window.iconify,
+            bg="#1f7a45", fg="white", activebackground="#166534",
+            relief="flat", bd=0, padx=10, pady=5,
+            font=("Segoe UI", 9, "bold"), cursor="hand2"
+        ).pack(side="left")
+
+        quick_prompts = tk.Frame(window, bg="#f2f6f3")
+        quick_prompts.pack(fill="x", padx=14, pady=(9, 0))
+        for prompt in (
+            "How do I submit a request?",
+            "How can I help as a donor?",
+            "What can AI Assist do?"
+        ):
+            tk.Button(
+                quick_prompts, text=prompt,
+                command=lambda p=prompt: self._use_chat_prompt(p),
+                bg="#e8f5ec", fg="#14532d",
+                activebackground="#d1fae5", activeforeground="#14532d",
+                relief="flat", bd=0, padx=8, pady=6,
+                font=("Segoe UI", 8), cursor="hand2"
+            ).pack(side="left", padx=(0, 6))
+
         chat_card = tk.Frame(
             window, bg="white",
             highlightthickness=1, highlightbackground="#dce7df",
@@ -724,6 +889,28 @@ class AidLinkApp:
         self._append_chat_message("AidLink AI", history[0]["content"], is_user=False)
         self.chat_input.focus_set()
         window.protocol("WM_DELETE_WINDOW", self._close_chatbot)
+
+    def _use_chat_prompt(self, prompt):
+        """Place a suggested question in the composer and send it."""
+        if not getattr(self, "chat_input", None):
+            return
+        self.chat_input.delete("1.0", "end")
+        self.chat_input.insert("1.0", prompt)
+        self._send_chat_message()
+
+    def _clear_chat_history(self):
+        """Reset the visible conversation to the initial welcome message."""
+        greeting = (
+            "Hello! I'm your AidLink assistant. I can guide you through "
+            "submitting requests, understanding donations, and using the app. "
+            "You can write in English or Amharic."
+        )
+        self.chat_messages = [{"role": "assistant", "content": greeting}]
+        if getattr(self, "chat_display", None):
+            self.chat_display.configure(state="normal")
+            self.chat_display.delete("1.0", "end")
+            self.chat_display.configure(state="disabled")
+            self._append_chat_message("AidLink AI", greeting, is_user=False)
 
     def _close_chatbot(self):
         """Close the chat window safely."""
@@ -1104,3 +1291,9 @@ class AidLinkApp:
             target=background_task,
             daemon=True
         ).start()
+
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = AidLinkApp(root)
+    root.mainloop()
