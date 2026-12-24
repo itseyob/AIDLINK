@@ -105,11 +105,15 @@ class AidLinkApp:
             ("📊  Dashboard", self.show_dashboard),
             ("📝  Submit Request", self.show_submit),
             ("📋  All Requests", self.show_all_requests),
+            ("🎯  Campaigns", self.show_campaigns),
+            ("🤝  Donor Contributions", self.show_campaigns),
             ("🤖  AI Assist", self.show_ai_assist),
-            ("ℹ  About", self.show_about),
         ]
         for label, cmd in nav_items:
             self._sidebar_button(label, cmd)
+
+        # About stays at the bottom, separate from the main navigation.
+        self._sidebar_button("ℹ  About", self.show_about, side="bottom")
 
         # Mode indicator at the bottom
         mode = "DEMO MODE (Groq not configured)" if ai.is_demo_mode() else "GROQ CONFIGURED"
@@ -142,7 +146,7 @@ class AidLinkApp:
         self.chat_launcher.place(relx=0.985, rely=0.965, anchor="se")
         self.chat_launcher.lift()
 
-    def _sidebar_button(self, label, cmd):
+    def _sidebar_button(self, label, cmd, side="top"):
         """Create a hover-aware sidebar button."""
         btn = tk.Button(
             self.sidebar, text=label, command=cmd,
@@ -151,8 +155,8 @@ class AidLinkApp:
             activebackground=GREEN_HOVER, activeforeground=WHITE,
             cursor="hand2", borderwidth=0
         )
-        btn.pack(fill="x", pady=2)
-        btn.bind("<Enter>", lambda e: btn.config(bg=GREEN_HOVER))
+        btn.pack(side=side, fill="x", pady=2)
+        btn.bind("<Enter">, lambda e: btn.config(bg=GREEN_HOVER))
         btn.bind("<Leave>", lambda e: btn.config(bg=GREEN_DARK))
 
     # ---------- Screen switching ----------
@@ -536,6 +540,15 @@ class AidLinkApp:
                                 relief="solid", bd=1)
         self.txt_desc.grid(row=7, column=0, sticky="we", pady=(0, 15))
 
+        tk.Label(fields, text="Link to a Campaign (optional)", bg=WHITE,
+                 fg="#333", font=FONT_BODY).grid(row=8, column=0, sticky="w", pady=(0, 4))
+        self.cmb_request_campaign = ttk.Combobox(
+            fields, values=self._campaign_choices(), state="readonly",
+            font=FONT_BODY, width=58
+        )
+        self.cmb_request_campaign.grid(row=9, column=0, sticky="we", pady=(0, 15), ipady=4)
+        self.cmb_request_campaign.set("No campaign")
+
         fields.columnconfigure(0, weight=1)
 
         tk.Button(
@@ -568,9 +581,224 @@ class AidLinkApp:
             messagebox.showwarning("Incomplete Form", "\n".join(errors))
             return
 
-        db.add_request(name, category, location, description)
+        campaign_choice = self.cmb_request_campaign.get()
+        campaign_id = int(campaign_choice.split(":", 1)[0]) if campaign_choice and campaign_choice != "No campaign" else None
+        db.add_request(name, category, location, description, campaign_id)
         messagebox.showinfo("Success", "Request submitted successfully!")
         self.show_all_requests()
+
+
+    # ============================================================
+    #  CAMPAIGNS: ADMIN CREATION + DONOR CONTRIBUTIONS
+    # ============================================================
+    def _campaign_choices(self):
+        return ["No campaign"] + [
+            f"{c['id']}: {c['title']}" for c in db.get_campaigns()
+            if c["status"] == "Active"
+        ]
+
+    def show_campaigns(self):
+        """Campaign workspace: create campaigns, link requests, and record donor offers."""
+        self._set_screen("campaigns")
+        self._clear_content()
+
+        outer = tk.Frame(self.content, bg=GREY_BG)
+        outer.pack(fill="both", expand=True)
+        canvas = tk.Canvas(outer, bg=GREY_BG, highlightthickness=0)
+        scrollbar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
+        canvas.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        page = tk.Frame(canvas, bg=GREY_BG)
+        window_id = canvas.create_window((0, 0), window=page, anchor="nw")
+        page.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(window_id, width=e.width))
+        self.content = page
+
+        header = tk.Frame(self.content, bg=GREY_BG)
+        header.pack(fill="x", padx=25, pady=(20, 8))
+        tk.Label(header, text="Campaigns & Contributions", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_TITLE).pack(anchor="w")
+        tk.Label(header, text="Admins create campaigns. Requesters link needs to them. Donors offer money or goods.",
+                 bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", pady=(4, 0))
+
+        # Campaign creation panel (admin workflow in this local demo).
+        create = tk.LabelFrame(self.content, text="  Admin: Create a campaign  ",
+                               bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
+                               padx=16, pady=12)
+        create.pack(fill="x", padx=25, pady=10)
+        self.ent_campaign_title = tk.Entry(create, font=FONT_BODY, relief="solid", bd=1)
+        self.ent_campaign_title.pack(fill="x", pady=5, ipady=5)
+        self.ent_campaign_title.insert(0, "Campaign title")
+        self.ent_campaign_description = tk.Text(create, height=3, font=FONT_BODY,
+                                                 relief="solid", bd=1)
+        self.ent_campaign_description.pack(fill="x", pady=5)
+        self.ent_campaign_description.insert("1.0", "Describe the goal and who the campaign will support.")
+        goal_row = tk.Frame(create, bg=WHITE)
+        goal_row.pack(fill="x", pady=5)
+        tk.Label(goal_row, text="Fundraising target (optional):", bg=WHITE,
+                 fg=GREY_TEXT, font=FONT_BODY).pack(side="left")
+        self.ent_campaign_goal = tk.Entry(goal_row, width=18, font=FONT_BODY,
+                                          relief="solid", bd=1)
+        self.ent_campaign_goal.pack(side="left", padx=8, ipady=4)
+        self.ent_campaign_goal.insert(0, "0")
+        tk.Button(create, text="＋ Create Campaign", command=self._create_campaign,
+                  bg=GREEN_MAIN, fg=WHITE, font=("Segoe UI", 10, "bold"),
+                  relief="flat", padx=16, pady=8, cursor="hand2",
+                  activebackground=GREEN_HOVER, activeforeground=WHITE,
+                  bd=0).pack(anchor="e", pady=(5, 0))
+
+        # Campaign list.
+        tk.Label(self.content, text="Active campaigns", bg=GREY_BG,
+                 fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(8, 4))
+        campaign_list = tk.Frame(self.content, bg=GREY_BG)
+        campaign_list.pack(fill="x", padx=25)
+        campaigns = db.get_campaigns()
+        if not campaigns:
+            tk.Label(campaign_list, text="No campaigns yet. An admin can create the first one above.",
+                     bg=GREY_BG, fg=GREY_TEXT, font=FONT_BODY).pack(anchor="w", pady=8)
+        for campaign in campaigns:
+            card = tk.Frame(campaign_list, bg=WHITE, highlightthickness=1,
+                            highlightbackground=BORDER, padx=14, pady=10)
+            card.pack(fill="x", pady=4)
+            raised = db.get_campaign_raised(campaign["id"])
+            goal = float(campaign["goal_amount"] or 0)
+            progress = min(100, int(raised / goal * 100)) if goal > 0 else 0
+            tk.Label(card, text=campaign["title"], bg=WHITE, fg=GREEN_DARK,
+                     font=("Segoe UI", 11, "bold")).pack(anchor="w")
+            tk.Label(card, text=campaign["description"], bg=WHITE, fg=GREY_TEXT,
+                     font=FONT_SMALL, wraplength=850, justify="left").pack(anchor="w", pady=3)
+            summary = f"Money approved: {raised:,.2f}"
+            if goal > 0:
+                summary += f"  |  Target: {goal:,.2f}  |  {progress}% funded"
+            tk.Label(card, text=summary, bg=WHITE, fg=GREEN_MAIN,
+                     font=("Segoe UI", 9, "bold")).pack(anchor="w")
+
+        # Donor contribution form.
+        contribute = tk.LabelFrame(self.content, text="  Donor: Offer a contribution  ",
+                                   bg=WHITE, fg=GREEN_DARK, font=FONT_H2,
+                                   padx=16, pady=12)
+        contribute.pack(fill="x", padx=25, pady=12)
+        self.cmb_donor_campaign = ttk.Combobox(
+            contribute, values=self._campaign_choices(), state="readonly",
+            font=FONT_BODY
+        )
+        self.cmb_donor_campaign.pack(fill="x", pady=5, ipady=4)
+        if self.cmb_donor_campaign["values"]:
+            self.cmb_donor_campaign.current(0)
+        donor_row = tk.Frame(contribute, bg=WHITE)
+        donor_row.pack(fill="x", pady=4)
+        self.ent_donor_name = tk.Entry(donor_row, font=FONT_BODY, relief="solid", bd=1)
+        self.ent_donor_name.pack(side="left", fill="x", expand=True, padx=(0, 6), ipady=5)
+        self.ent_donor_name.insert(0, "Donor name")
+        self.cmb_contribution_type = ttk.Combobox(
+            donor_row, values=["Money", "Food", "Clothes", "Other"],
+            state="readonly", width=14, font=FONT_BODY
+        )
+        self.cmb_contribution_type.pack(side="left", padx=6)
+        self.cmb_contribution_type.set("Money")
+        self.ent_contribution_amount = tk.Entry(donor_row, width=16, font=FONT_BODY,
+                                                 relief="solid", bd=1)
+        self.ent_contribution_amount.pack(side="left", padx=6, ipady=5)
+        self.ent_contribution_amount.insert(0, "Amount (if money)")
+        self.ent_contribution_item = tk.Entry(contribute, font=FONT_BODY, relief="solid", bd=1)
+        self.ent_contribution_item.pack(fill="x", pady=5, ipady=5)
+        self.ent_contribution_item.insert(0, "Describe goods / items (if not money)")
+        self.txt_contribution_note = tk.Text(contribute, height=2, font=FONT_BODY,
+                                             relief="solid", bd=1)
+        self.txt_contribution_note.pack(fill="x", pady=5)
+        self.txt_contribution_note.insert("1.0", "Optional note or preferred handover arrangement")
+        tk.Button(contribute, text="Send contribution offer", command=self._submit_contribution,
+                  bg="#2563A6", fg=WHITE, font=("Segoe UI", 10, "bold"),
+                  relief="flat", padx=16, pady=8, cursor="hand2",
+                  bd=0).pack(anchor="e", pady=(4, 0))
+
+        # Admin review list.
+        tk.Label(self.content, text="Contribution offers · Admin review",
+                 bg=GREY_BG, fg=GREEN_DARK, font=FONT_H2).pack(anchor="w", padx=25, pady=(5, 4))
+        review = tk.Frame(self.content, bg=WHITE, highlightthickness=1,
+                          highlightbackground=BORDER)
+        review.pack(fill="both", expand=True, padx=25, pady=(0, 18))
+        cols = ("id", "campaign", "donor", "type", "offer", "status")
+        self.contribution_tree = ttk.Treeview(review, columns=cols, show="headings",
+                                              height=5, selectmode="browse")
+        for col, label, width in [
+            ("id", "ID", 45), ("campaign", "Campaign", 180), ("donor", "Donor", 130),
+            ("type", "Type", 90), ("offer", "Offer", 220), ("status", "Status", 90)
+        ]:
+            self.contribution_tree.heading(col, text=label)
+            self.contribution_tree.column(col, width=width, anchor="w")
+        self.contribution_tree.pack(side="left", fill="both", expand=True, padx=5, pady=5)
+        scroll = ttk.Scrollbar(review, orient="vertical", command=self.contribution_tree.yview)
+        self.contribution_tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        for offer in db.get_contributions():
+            detail = f"{offer['amount']:,.2f}" if offer["contribution_type"] == "Money" else offer["item_description"]
+            self.contribution_tree.insert("", "end", iid=str(offer["id"]),
+                values=(offer["id"], offer["campaign_title"], offer["donor_name"],
+                        offer["contribution_type"], detail, offer["status"]))
+        actions = tk.Frame(self.content, bg=GREY_BG)
+        actions.pack(fill="x", padx=25, pady=(0, 15))
+        tk.Button(actions, text="Approve selected", command=lambda: self._review_contribution("Approved"),
+                  bg=GREEN_MAIN, fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
+        tk.Button(actions, text="Decline selected", command=lambda: self._review_contribution("Declined"),
+                  bg="#B45309", fg=WHITE, relief="flat", padx=12, pady=7).pack(side="left", padx=4)
+
+    def _create_campaign(self):
+        title = self.ent_campaign_title.get().strip()
+        description = self.ent_campaign_description.get("1.0", "end").strip()
+        try:
+            goal = float(self.ent_campaign_goal.get().strip() or 0)
+            if goal < 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Invalid target", "Enter a valid non-negative number for the target.")
+            return
+        if not title or title == "Campaign title" or not description or description.startswith("Describe the goal"):
+            messagebox.showwarning("Missing details", "Enter a campaign title and description.")
+            return
+        db.add_campaign(title, description, goal)
+        messagebox.showinfo("Campaign created", "The campaign is now listed for requesters and donors.")
+        self.show_campaigns()
+
+    def _submit_contribution(self):
+        choice = self.cmb_donor_campaign.get().strip()
+        donor = self.ent_donor_name.get().strip()
+        kind = self.cmb_contribution_type.get().strip()
+        item = self.ent_contribution_item.get().strip()
+        if not choice or choice == "No campaign":
+            messagebox.showwarning("Choose a campaign", "Create or select an active campaign first.")
+            return
+        if not donor or donor == "Donor name":
+            messagebox.showwarning("Donor name required", "Enter the donor's name.")
+            return
+        try:
+            amount = float(self.ent_contribution_amount.get().strip()) if kind == "Money" else 0
+            if kind == "Money" and amount <= 0:
+                raise ValueError
+        except ValueError:
+            messagebox.showwarning("Invalid amount", "For money offers, enter an amount greater than zero.")
+            return
+        if kind != "Money" and (not item or item.startswith("Describe goods")):
+            messagebox.showwarning("Describe the offer", "Describe the goods or items being offered.")
+            return
+        campaign_id = int(choice.split(":", 1)[0])
+        note = self.txt_contribution_note.get("1.0", "end").strip()
+        if note.startswith("Optional note"):
+            note = ""
+        db.add_contribution(campaign_id, donor, kind, amount, item, note)
+        messagebox.showinfo("Offer submitted", "Your offer is saved as Pending until an admin reviews it.")
+        self.show_campaigns()
+
+    def _review_contribution(self, status):
+        selected = self.contribution_tree.selection()
+        if not selected:
+            messagebox.showinfo("Select an offer", "Select a contribution offer first.")
+            return
+        offer_id = int(selected[0])
+        db.update_contribution_status(offer_id, status)
+        self.show_campaigns()
+        messagebox.showinfo("Updated", f"Contribution marked {status.lower()}.")
 
     # ============================================================
     #  ALL REQUESTS
